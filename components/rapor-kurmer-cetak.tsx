@@ -2,12 +2,14 @@
 
 import Link from 'next/link'
 import { Printer, Save } from 'lucide-react'
+import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import {
   formatNilaiKurmer,
   susunBarisMuatanCetak,
   type BarisMuatanCetak,
   type DataCetakKurmer,
+  tempatTanggalPengesahanRaporKurmerAsas,
 } from '@/lib/rapor-kurmer'
 
 function garis(value: string, panjang = 22) {
@@ -119,12 +121,18 @@ export const GAYA_CETAK_RAPOR_KURMER = `
 
 export function LembarRaporKurmer({ data }: { data: DataCetakKurmer }) {
   const { siswa, periode, catatan, statistik } = data
+  const namaWali = normalisasiGelarNama(catatan.nama_wali)
+  const namaKepsek = normalisasiGelarNama(catatan.nama_kepsek || data.kepsek.nama)
   const barisMuatan = susunBarisMuatanCetak(data.umum, data.diniyyah)
-  const tempatTanggal = `${data.lokasi || 'Nogosari'}, ${new Date().toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })}`
+  const lokasi = data.lokasi || siswa.unit || 'Nogosari'
+  const tempatTanggal =
+    data.filter.jenisAsesmen === 'ASAS'
+      ? tempatTanggalPengesahanRaporKurmerAsas(lokasi)
+      : `${lokasi}, ${new Date().toLocaleDateString('id-ID', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })}`
 
   return (
     <article className="lembar-rapor-kurmer mx-auto min-h-[330mm] max-w-[210mm] bg-white px-5 py-4 text-[10.5pt] leading-snug shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none">
@@ -177,7 +185,7 @@ export function LembarRaporKurmer({ data }: { data: DataCetakKurmer }) {
       <table className="ttd-atas mt-2 w-full text-[9pt] print:mt-1">
         <tbody>
           <tr>
-            <td>Orang Tua / Wali Murid</td>
+            <td>Orang Tua / Wali Siswa</td>
             <td>
               {tempatTanggal}
               <br />
@@ -191,7 +199,7 @@ export function LembarRaporKurmer({ data }: { data: DataCetakKurmer }) {
           <tr>
             <td>( ................................. )</td>
             <td>
-              <span className="font-bold underline">{garis(catatan.nama_wali)}</span>
+              <span className="font-bold underline">{garis(namaWali)}</span>
               <br />
               NIY. {garis(catatan.niy_wali || '', 14)}
             </td>
@@ -212,7 +220,7 @@ export function LembarRaporKurmer({ data }: { data: DataCetakKurmer }) {
           </tr>
           <tr>
             <td>
-              <span className="font-bold underline">{garis(catatan.nama_kepsek || data.kepsek.nama)}</span>
+              <span className="font-bold underline">{garis(namaKepsek)}</span>
               <br />
               NIY. {garis(data.kepsek.niy, 14)}
             </td>

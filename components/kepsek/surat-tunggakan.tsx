@@ -12,6 +12,7 @@ import {
   tanggalPertemuanTunggakan,
 } from '@/lib/hari-kerja'
 import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
+import { headerSesiPortal } from '@/lib/sesi-portal'
 import type { DetailTunggakan, SiswaTunggakan } from '@/lib/keuangan-tipe'
 
 const TEMPAT_TEMU = 'Ruang Kepala Sekolah SDIP Al Madinah Putra Jengglong'
@@ -55,9 +56,11 @@ function rupiah(nilai: number) {
 
 export function SuratTunggakan({
   siswa,
+  unit,
   onTutup,
 }: {
-  siswa: Pick<SiswaTunggakan, 'nis' | 'nama' | 'kelas' | 'tunggakan'>
+  siswa: Pick<SiswaTunggakan, 'nis' | 'nama' | 'kelas' | 'tunggakan' | 'unit'>
+  unit?: string
   onTutup: () => void
 }) {
   const [siapPortal, setSiapPortal] = useState(false)
@@ -109,7 +112,14 @@ export function SuratTunggakan({
 
   useEffect(() => {
     let batal = false
-    fetch(`/api/kepsek/keuangan/${encodeURIComponent(siswa.nis)}`)
+    const params = new URLSearchParams()
+    const unitSurat = unit || siswa.unit
+    if (unitSurat) params.set('unit', unitSurat)
+    const kueri = params.toString()
+    fetch(`/api/kepsek/keuangan/${encodeURIComponent(siswa.nis)}${kueri ? `?${kueri}` : ''}`, {
+      headers: headerSesiPortal(),
+      cache: 'no-store',
+    })
       .then(async (respon) => {
         const json = await respon.json()
         if (!respon.ok) throw new Error(json.pesan || 'Rincian tagihan belum dapat dimuat.')
@@ -121,7 +131,7 @@ export function SuratTunggakan({
     return () => {
       batal = true
     }
-  }, [siswa.nis])
+  }, [siswa.nis, siswa.unit, unit])
 
   const lanjutCetak = (event: FormEvent) => {
     event.preventDefault()

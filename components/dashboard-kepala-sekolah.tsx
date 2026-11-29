@@ -432,7 +432,7 @@ export function DashboardKepalaSekolah() {
         {unitTampil ? (
           <LaporanKeuangan unit={unitTampil} judul={`Laporan keuangan unit ${unitTampil}`} />
         ) : null}
-        {unitTampil ? <ModulKeuangan unit={unitTampil} /> : null}
+        {unitTampil ? <ModulKeuangan unit={unitTampil} bolehPilihUnit={false} /> : null}
         {unitTampil ? <MonitoringPengajuanKeringanan unit={unitTampil} /> : null}
         {unitTampil ? <MonitoringPengaduanWali unit={unitTampil} /> : null}
         {!laporan && !galat && <p className="no-print text-sm text-slate-500">Menyusun laporan dari data sekolah...</p>}
@@ -561,7 +561,7 @@ export function DashboardKepalaSekolah() {
             </section>
 
             <div id={ID_PINTASAN.sidia} className="scroll-mt-28 rounded-2xl transition-shadow">
-              <MonitoringSidiaAbsensiReguler tanggal={laporan.tanggalLaporan} />
+              <MonitoringSidiaAbsensiReguler tanggal={laporan.tanggalLaporan} unit={unitTampil} />
             </div>
 
             <section className="no-print grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

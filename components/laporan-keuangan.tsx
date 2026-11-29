@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Landmark, Wallet } from 'lucide-react'
+import { TombolFilterUnitKeuangan } from '@/components/tombol-filter-unit-keuangan'
 import { rupiahKas } from '@/lib/kasir'
 import { todayInputValue } from '@/lib/jurnal'
 import { susunLaporanKeuangan, type ArusKas, type NeracaKas, type RealisasiAnggaran } from '@/lib/laporan-kas'
@@ -9,13 +10,15 @@ import { susunLaporanKeuangan, type ArusKas, type NeracaKas, type RealisasiAngga
 type TabLaporan = 'arus' | 'realisasi' | 'neraca'
 
 export function LaporanKeuangan({
-  unit,
-  judul = 'Laporan keuangan unit',
+  unit = '',
+  judul,
   segar = 0,
+  bolehPilihUnit = false,
 }: {
   unit?: string
   judul?: string
   segar?: number
+  bolehPilihUnit?: boolean
 }) {
   const [tab, setTab] = useState<TabLaporan>('arus')
   const [periode, setPeriode] = useState(todayInputValue().slice(0, 7))
@@ -24,12 +27,22 @@ export function LaporanKeuangan({
   const [arus, setArus] = useState<ArusKas | null>(null)
   const [realisasi, setRealisasi] = useState<RealisasiAnggaran | null>(null)
   const [neraca, setNeraca] = useState<NeracaKas | null>(null)
+  const [unitPilih, setUnitPilih] = useState(bolehPilihUnit ? 'Semua Unit' : unit || 'Semua Unit')
+  const unitAktif = bolehPilihUnit ? unitPilih : unit
+  const judulTampil = useMemo(() => {
+    if (judul) return judul
+    return `Laporan keuangan unit ${unitAktif || '—'}`
+  }, [judul, unitAktif])
+
+  useEffect(() => {
+    if (!bolehPilihUnit) setUnitPilih(unit || 'Semua Unit')
+  }, [bolehPilihUnit, unit])
 
   useEffect(() => {
     let batal = false
     setMemuat(true)
     setGalat('')
-    susunLaporanKeuangan(unit, periode)
+    susunLaporanKeuangan(unitAktif, periode)
       .then((hasil) => {
         if (batal) return
         setArus(hasil.arus)
@@ -45,7 +58,10 @@ export function LaporanKeuangan({
     return () => {
       batal = true
     }
-  }, [unit, periode, segar])
+  }, [unitAktif, periode, segar])
+
+  const tanpaTransaksi =
+    arus != null && arus.totalMasuk === 0 && arus.totalKeluar === 0 && arus.neto === 0
 
   const tombol = (id: TabLaporan, label: string) => (
     <button
@@ -63,8 +79,21 @@ export function LaporanKeuangan({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800">Laporan keuangan</p>
-          <h2 className="text-sm font-extrabold text-slate-900">{judul}</h2>
-          <p className="text-[11px] text-slate-500">Disusun dari transaksi kas yang sudah divalidasi Bendahara, terfilter per unit.</p>
+          <h2 className="text-sm font-extrabold text-slate-900">{judulTampil}</h2>
+          <p className="text-[11px] text-slate-500">
+            Disusun dari transaksi kas yang sudah divalidasi Bendahara · unit aktif: <strong>{unitAktif || '—'}</strong> ·
+            periode {periode || 'semua'}
+          </p>
+          {bolehPilihUnit ? (
+            <div className="mt-3 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Filter unit laporan</p>
+              <TombolFilterUnitKeuangan
+                nilai={unitAktif}
+                onPilih={setUnitPilih}
+                labelAria="Filter unit laporan keuangan"
+              />
+            </div>
+          ) : null}
         </div>
         <label className="text-[11px] font-bold text-slate-600">
           Periode
@@ -78,6 +107,12 @@ export function LaporanKeuangan({
       </div>
       {memuat ? <p className="text-sm text-slate-500">Menyusun laporan...</p> : null}
       {galat ? <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{galat}</p> : null}
+      {!memuat && !galat && tanpaTransaksi ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Belum ada transaksi tervalidasi untuk unit <strong>{arus?.unit || unitAktif}</strong> pada periode ini. Nilai
+          arus kas, realisasi, dan neraca ditampilkan sebagai Rp0.
+        </p>
+      ) : null}
       {!memuat && !galat && tab === 'arus' && arus ? <TabelArus data={arus} /> : null}
       {!memuat && !galat && tab === 'realisasi' && realisasi ? <TabelRealisasi data={realisasi} /> : null}
       {!memuat && !galat && tab === 'neraca' && neraca ? <TabelNeraca data={neraca} /> : null}

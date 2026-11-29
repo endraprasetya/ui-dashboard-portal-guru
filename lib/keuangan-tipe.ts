@@ -14,6 +14,8 @@ export type SiswaTunggakan = {
   nis: string
   nama: string
   kelas: string
+  /** Terisi saat rekap menggabungkan lebih dari satu unit. */
+  unit?: string
   tunggakan: number
   status: StatusBayar
   aktif: boolean
@@ -55,6 +57,12 @@ export type RekapKeuangan = {
   periodeTagihan: string
   rekapan: BarisRekapan[]
   catatan?: string
+  /** YYYY-MM-DD — penerimaan tepat pada tanggal ini; piutang/lunas/rekapan adalah posisi akhir tanggal ini. */
+  filterTanggal?: string
+  /** Jumlah siswa unik yang menerima pembayaran (penerimaan kas) pada `filterTanggal`. */
+  siswaPelunasanPadaTanggal?: number
+  /** NIS (atau kunci numerik) yang melunasan pada `filterTanggal`. */
+  nisPelunasanPadaTanggal?: string[]
   /** Rekap internal subsidi silang. Tidak masuk arus kas, LRA, atau neraca. */
   subsidiYatim?: {
     siswa: number

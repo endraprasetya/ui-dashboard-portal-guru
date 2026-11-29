@@ -740,9 +740,18 @@ async function petaNisSiswa(ids: string[]) {
   return peta
 }
 
-export async function muatPembayaranKasTerverifikasi(unit?: string): Promise<PembayaranKas[]> {
+/** Pembayaran kas tervalidasi. `sampaiTanggal` (YYYY-MM-DD) hanya menyertakan transaksi pada atau sebelum tanggal itu. */
+export async function muatPembayaranKasTerverifikasi(unit?: string, sampaiTanggal?: string): Promise<PembayaranKas[]> {
   const disetujui = await muatTransaksiKas(STATUS_DISETUJUI, unit)
-  const penerimaan = disetujui.filter((item) => item.jenis_transaksi === 'Penerimaan' && item.id_siswa)
+  const batas = String(sampaiTanggal || '').trim().slice(0, 10)
+  const adaBatas = /^\d{4}-\d{2}-\d{2}$/.test(batas)
+  const penerimaan = disetujui.filter((item) => {
+    if (item.jenis_transaksi !== 'Penerimaan' || !item.id_siswa) return false
+    if (!adaBatas) return true
+    const tgl = String(item.tanggal || item.created_at || '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return false
+    return tgl <= batas
+  })
   const petaNis = await petaNisSiswa(penerimaan.map((item) => String(item.id_siswa || '')))
   const hasil: PembayaranKas[] = []
   for (const item of penerimaan) {

@@ -82,8 +82,16 @@ async function muatAnggaran(unit: string, tahun: string) {
   return peta
 }
 
+function labelUnitLaporan(unitMentah?: string, unitKanon?: string) {
+  if (unitKanon) return unitKanon
+  if (/^\s*semua\s*unit\s*$/i.test(String(unitMentah || '').trim())) return 'Semua Unit'
+  const mentah = String(unitMentah || '').trim()
+  return mentah || 'Semua Unit'
+}
+
 export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
   const unit = kanonUnitKeuangan(unitMentah)
+  const labelUnit = labelUnitLaporan(unitMentah, unit)
   const [transaksi, akun, anggaran] = await Promise.all([
     muatTransaksiKas(STATUS_DISETUJUI, unit || undefined),
     muatDaftarAkun().catch(() => [] as BarisAkun[]),
@@ -133,7 +141,7 @@ export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
   const labelPeriode = namaBulan(periode) || 'Semua periode'
 
   const arus: ArusKas = {
-    unit: unit || 'Semua Unit',
+    unit: labelUnit,
     periode: labelPeriode,
     kas,
     totalMasuk: kas.reduce((jumlah, item) => jumlah + item.masuk, 0),
@@ -141,7 +149,7 @@ export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
     neto: kas.reduce((jumlah, item) => jumlah + item.neto, 0),
   }
   const realisasi: RealisasiAnggaran = {
-    unit: unit || 'Semua Unit',
+    unit: labelUnit,
     periode: labelPeriode,
     pendapatan,
     belanja,
@@ -151,7 +159,7 @@ export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
     totalAnggaranBelanja: belanja.reduce((jumlah, item) => jumlah + item.anggaran, 0),
   }
   const neraca: NeracaKas = {
-    unit: unit || 'Semua Unit',
+    unit: labelUnit,
     periode: labelPeriode,
     aset: kas.map((item) => ({ kode: item.kode, nama: item.nama, saldo: item.neto })),
     totalAset: kas.reduce((jumlah, item) => jumlah + item.neto, 0),

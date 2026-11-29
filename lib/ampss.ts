@@ -20,7 +20,7 @@ import {
   uraiRombel,
   type BarisTagihan,
 } from './ampss-urai'
-import type { DetailTunggakan, RekapKeuangan, RekapKelas, RincianTagihan, SiswaTunggakan } from './keuangan-tipe'
+import type { DetailTunggakan, PosUang, RekapKeuangan, RekapKelas, RincianTagihan, SiswaTunggakan } from './keuangan-tipe'
 import { overlayDaftarTunggakan, overlayDetailTunggakan, overlayRekapKeuangan, terapkanPembayaranKeDetail } from './kasir-tagihan'
 import { muatPembayaranKasTerverifikasi } from './kasir'
 import { BATAS_BULAN_SYARAT_ASAS, evaluasiSyaratAsas, LABEL_BATAS_SYARAT_ASAS, type RekapSyaratAsas } from './syarat-asas'
@@ -422,10 +422,10 @@ async function bangun(sekolah: { id: string; nama: string }): Promise<RekapKeuan
   return hasil
 }
 
-async function muatRekapSekolah(sekolah: { id: string; nama: string }, segar: boolean, unit?: string) {
+async function muatRekapSekolah(sekolah: { id: string; nama: string }, segar: boolean, unit?: string, sampaiTanggal?: string) {
   const ada = simpanan.get(sekolah.id)
   if (!segar && ada && Date.now() - ada.at < UMUR_CACHE_MS) {
-    return overlayRekapKeuangan(ada.data, ada.rincian, unit)
+    return overlayRekapKeuangan(ada.data, ada.rincian, unit, sampaiTanggal)
   }
   let jalan = tugas.get(sekolah.id)
   if (!jalan) {
@@ -436,10 +436,10 @@ async function muatRekapSekolah(sekolah: { id: string; nama: string }, segar: bo
   }
   const data = await jalan
   const tersimpan = simpanan.get(sekolah.id)
-  return overlayRekapKeuangan(data, tersimpan?.rincian || new Map(), unit)
+  return overlayRekapKeuangan(data, tersimpan?.rincian || new Map(), unit, sampaiTanggal)
 }
 
-export async function muatRekapKeuangan(segar = false, unit?: string): Promise<RekapKeuangan> {
+export async function muatRekapKeuangan(segar = false, unit?: string, sampaiTanggal?: string): Promise<RekapKeuangan> {
   if (ampssDiblokir()) {
     const sekolah = sekolahDariUnit(unit)
     const nama = sekolah?.nama || kanonNamaUnit(unit) || String(unit || '').trim() || 'Sekolah'
@@ -453,7 +453,70 @@ export async function muatRekapKeuangan(segar = false, unit?: string): Promise<R
       `Data tagihan AMPSS untuk unit ${nama} belum tersedia. Angka di bawah tidak mengambil data unit lain.`,
     )
   }
-  return muatRekapSekolah(sekolah, segar, unit)
+  return muatRekapSekolah(sekolah, segar, unit, sampaiTanggal)
+}
+
+const UNIT_GABUNGAN = ['Kartasura', 'Nogosari', 'Cepogo'] as const
+
+function jumlahkanPosGabung(daftar: PosUang[][]): PosUang[] {
+  const peta = new Map<string, number>()
+  for (const grup of daftar) {
+    for (const item of grup) {
+      peta.set(item.nama, (peta.get(item.nama) || 0) + item.jumlah)
+    }
+  }
+  return [...peta.entries()]
+    .map(([nama, jumlah]) => ({ nama, jumlah }))
+    .sort((a, b) => b.jumlah - a.jumlah || a.nama.localeCompare(b.nama, 'id'))
+}
+
+/** Gabungkan Kartasura, Nogosari, dan Cepogo. Unit tanpa data AMPSS tetap kosong, tanpa menggagalkan unit lain. */
+export async function muatRekapKeuanganSemuaUnit(segar = false, sampaiTanggal?: string): Promise<RekapKeuangan> {
+  const hasil = await Promise.all(
+    UNIT_GABUNGAN.map(async (unit) => {
+      try {
+        return { unit, data: await muatRekapKeuangan(segar, unit, sampaiTanggal) }
+      } catch (error) {
+        const pesan = error instanceof Error ? error.message : `Unit ${unit} belum dapat dimuat.`
+        return { unit, data: rekapKosong(unit, `${unit}: ${pesan}`) }
+      }
+    }),
+  )
+  const catatan = [...new Set(hasil.map((item) => item.data.catatan).filter((item): item is string => Boolean(item)))]
+  const siswa = hasil
+    .flatMap((item) => item.data.siswa.map((baris) => ({ ...baris, unit: item.unit })))
+    .sort((a, b) => b.tunggakan - a.tunggakan || a.nama.localeCompare(b.nama, 'id'))
+  return {
+    sekolah: 'Semua unit',
+    sekolahId: '',
+    tapel: hasil.find((item) => item.data.tapel)?.data.tapel || '',
+    diambilPada: new Date().toISOString(),
+    piutang: hasil.reduce((jumlah, item) => jumlah + item.data.piutang, 0),
+    penerimaanHariIni: hasil.reduce((jumlah, item) => jumlah + item.data.penerimaanHariIni, 0),
+    siswaAktif: hasil.reduce((jumlah, item) => jumlah + item.data.siswaAktif, 0),
+    siswaLunas: hasil.reduce((jumlah, item) => jumlah + item.data.siswaLunas, 0),
+    siswaMenunggak: hasil.reduce((jumlah, item) => jumlah + item.data.siswaMenunggak, 0),
+    diLuarRombel: hasil.reduce((jumlah, item) => jumlah + item.data.diLuarRombel, 0),
+    penerimaanPerItem: jumlahkanPosGabung(hasil.map((item) => item.data.penerimaanPerItem)),
+    piutangPerJenis: jumlahkanPosGabung(hasil.map((item) => item.data.piutangPerJenis)),
+    piutangPerTapel: jumlahkanPosGabung(hasil.map((item) => item.data.piutangPerTapel)),
+    perKelas: hasil.flatMap((item) =>
+      item.data.perKelas.map((kelas) => ({ ...kelas, kelas: `${item.unit} · ${kelas.kelas}` })),
+    ),
+    siswa,
+    periodeTagihan: hasil.find((item) => item.data.periodeTagihan)?.data.periodeTagihan || '',
+    rekapan: hasil.flatMap((item) =>
+      item.data.rekapan.map((baris) => ({ ...baris, kelas: `${item.unit} · ${baris.kelas}` })),
+    ),
+    catatan: catatan.join(' '),
+    subsidiYatim: {
+      siswa: hasil.reduce((jumlah, item) => jumlah + (item.data.subsidiYatim?.siswa || 0), 0),
+      nominal: hasil.reduce((jumlah, item) => jumlah + (item.data.subsidiYatim?.nominal || 0), 0),
+      baris: hasil.flatMap((item) =>
+        (item.data.subsidiYatim?.baris || []).map((baris) => ({ ...baris, kelas: `${item.unit} · ${baris.kelas}` })),
+      ),
+    },
+  }
 }
 
 /** Rekap kelayakan administrasi ujian ASAS. Tidak mengubah cache tagihan umum. */
@@ -502,7 +565,7 @@ export async function muatRekapSyaratAsas(segar = false, unit?: string): Promise
   }
 }
 
-export async function muatDetailTunggakan(nis: string, unit?: string): Promise<DetailTunggakan | null> {
+export async function muatDetailTunggakan(nis: string, unit?: string, tanggal?: string): Promise<DetailTunggakan | null> {
   if (ampssDiblokir()) return null
   if (!/^\d{3,12}$/.test(nis)) return null
   const sekolah = sekolahDariUnit(unit)
@@ -511,7 +574,7 @@ export async function muatDetailTunggakan(nis: string, unit?: string): Promise<D
   const siswa = rekap.siswa.find((baris) => baris.nis === nis || cocokNisKeuangan(nis, baris.nis))
   if (!siswa) return null
   const peta = simpanan.get(sekolah.id)?.rincian || new Map<string, RincianTagihan[]>()
-  return overlayDetailTunggakan(susunDetailTunggakan(siswa, false, peta), unit)
+  return overlayDetailTunggakan(susunDetailTunggakan(siswa, false, peta), unit, tanggal)
 }
 
 function angkaNis(nilai?: string) {

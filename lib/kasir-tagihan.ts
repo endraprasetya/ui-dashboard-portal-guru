@@ -110,8 +110,9 @@ export async function overlayRekapKeuangan(
   rekap: RekapKeuangan,
   rincian: Map<string, RincianTagihan[]>,
   unit?: string,
+  sampaiTanggal?: string,
 ): Promise<RekapKeuangan> {
-  const daftar = await muatPembayaranKasTerverifikasi(unit).catch(() => [] as PembayaranKas[])
+  const daftar = await muatPembayaranKasTerverifikasi(unit, sampaiTanggal).catch(() => [] as PembayaranKas[])
   const kunci = await muatKunciYatim(unit).catch(() => new Set<string>())
   const overlay = daftar.length === 0 ? { siswa: rekap.siswa, rincian } : overlaySiswaDanRincian(rekap.siswa, rincian, daftar)
   const adaYatim = overlay.siswa.some((baris) => nisTermasukYatim(kunci, baris.nis))
@@ -148,7 +149,7 @@ export async function overlayRekapKeuangan(
   return {
     ...rekap,
     siswa,
-    piutang: menunggak.reduce((jumlah, baris) => jumlah + baris.tunggakan, 0),
+    piutang: Math.max(0, menunggak.reduce((jumlah, baris) => jumlah + Math.max(0, baris.tunggakan), 0)),
     siswaLunas: siswaAktif.filter((baris) => baris.status === 'Lunas' || baris.yatim).length,
     siswaMenunggak: menunggak.length,
     diLuarRombel: menunggak.filter((baris) => !baris.aktif).length,
@@ -159,7 +160,10 @@ export async function overlayRekapKeuangan(
       if (nisTermasukYatim(kunci, baris.nis)) return { ...baris, status: 'Lunas' as const, nominal: 0 }
       const sisa = overlay.rincian.get(baris.nis)?.find((item) => item.kode === baris.kode && item.tapel === baris.tapel)
       if (baris.status === 'Belum' && daftar.length > 0 && !sisa) return { ...baris, status: 'Lunas' as const, nominal: 0 }
-      if (sisa && daftar.length > 0) return { ...baris, nominal: sisa.jumlah, status: sisa.jumlah > 0 ? ('Belum' as const) : ('Lunas' as const) }
+      if (sisa && daftar.length > 0) {
+        const nominal = Math.max(0, sisa.jumlah)
+        return { ...baris, nominal, status: nominal > 0 ? ('Belum' as const) : ('Lunas' as const) }
+      }
       return baris
     }),
     subsidiYatim: {
@@ -175,8 +179,8 @@ export async function overlayRekapKeuangan(
   }
 }
 
-export async function overlayDetailTunggakan(detail: DetailTunggakan, unit?: string): Promise<DetailTunggakan> {
-  const daftar = await muatPembayaranKasTerverifikasi(unit).catch(() => [] as PembayaranKas[])
+export async function overlayDetailTunggakan(detail: DetailTunggakan, unit?: string, sampaiTanggal?: string): Promise<DetailTunggakan> {
+  const daftar = await muatPembayaranKasTerverifikasi(unit, sampaiTanggal).catch(() => [] as PembayaranKas[])
   const kunci = await muatKunciYatim(unit).catch(() => new Set<string>())
   const dasar = daftar.length === 0 ? detail : terapkanPembayaranKeDetail(detail, daftar)
   return bebaskanDetail(dasar, kunci)

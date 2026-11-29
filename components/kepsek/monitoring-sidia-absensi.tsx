@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CalendarRange, Clock3, RefreshCw, Users } from 'lucide-react'
 import { ModalRekapBulananPresensiKaryawan } from '@/components/kepsek/rekap-bulanan-presensi-karyawan'
+import { headerSesiPortal } from '@/lib/sesi-portal'
 import type { BarisAbsensiSidia, RekapAbsensiSidia } from '@/lib/sidia-absensi'
 
 const kelasStatus: Record<string, string> = {
@@ -115,7 +116,7 @@ function BarisTabelSidia({ item }: { item: BarisAbsensiSidia }) {
   )
 }
 
-export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) {
+export function MonitoringSidiaAbsensiReguler({ tanggal, unit }: { tanggal: string; unit: string }) {
   const [tanggalPilih, setTanggalPilih] = useState(tanggal.slice(0, 10))
   const [data, setData] = useState<RekapAbsensiSidia | null>(null)
   const [memuat, setMemuat] = useState(true)
@@ -131,8 +132,11 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
     if (!diam) setMemuat(true)
     setGalat('')
     try {
-      const res = await fetch(`/api/kepsek/sidia-absensi?tanggal=${encodeURIComponent(tanggalPilih)}`, {
+      const params = new URLSearchParams({ tanggal: tanggalPilih })
+      if (unit) params.set('unit', unit)
+      const res = await fetch(`/api/kepsek/sidia-absensi?${params}`, {
         cache: 'no-store',
+        headers: headerSesiPortal(),
       })
       const json = (await res.json()) as RekapAbsensiSidia | { pesan?: string }
       if (!res.ok) {
@@ -145,7 +149,7 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
     } finally {
       setMemuat(false)
     }
-  }, [tanggalPilih])
+  }, [tanggalPilih, unit])
 
   useEffect(() => {
     muat()
@@ -211,9 +215,9 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
         </div>
       </div>
 
-      <ModalRekapBulananPresensiKaryawan buka={modalRekapBulanan} onTutup={() => setModalRekapBulanan(false)} />
+      <ModalRekapBulananPresensiKaryawan buka={modalRekapBulanan} unit={unit} onTutup={() => setModalRekapBulanan(false)} />
 
-      {data ? (
+      {data && baris.length > 0 ? (
         <div className="mb-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
           <p className="rounded-xl bg-slate-50 px-3 py-2">
             Total <strong className="text-slate-900">{data.ringkas.total}</strong>
@@ -224,7 +228,7 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
           <p className="rounded-xl bg-indigo-50 px-3 py-2 col-span-2 sm:col-span-1">
             Sudah pulang{' '}
             <strong className="text-indigo-900">
-              {data.baris.filter((b) => b.jamPulang).length}
+              {baris.filter((b) => b.jamPulang).length}
             </strong>
           </p>
           <p className="rounded-xl bg-amber-50 px-3 py-2">
@@ -246,7 +250,7 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
       {!memuat && galat ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{galat}</p>
       ) : null}
-      {!memuat && !galat && data?.catatan?.length ? (
+      {!memuat && !galat && baris.length > 0 && data?.catatan?.length ? (
         <ul className="mb-2 space-y-1 text-xs text-amber-800">
           {data.catatan.map((item) => (
             <li key={item}>{item}</li>
@@ -255,7 +259,9 @@ export function MonitoringSidiaAbsensiReguler({ tanggal }: { tanggal: string }) 
       ) : null}
 
       {!memuat && !galat && baris.length === 0 ? (
-        <p className="py-4 text-center text-sm text-slate-500">Belum ada data presensi SIDIA untuk tanggal ini.</p>
+        <p className="py-4 text-center text-sm text-slate-500">
+          {data?.catatan?.[0] || `Belum ada data presensi SIDIA untuk unit ${unit || 'ini'} pada tanggal ini.`}
+        </p>
       ) : null}
 
       {!memuat && !galat && baris.length > 0 ? (

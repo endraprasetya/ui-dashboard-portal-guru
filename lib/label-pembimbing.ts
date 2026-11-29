@@ -3,6 +3,15 @@
 export const LABEL_PEMBIMBING_USTADZ = 'Ustadz Pembimbing'
 export const LABEL_PEMBIMBING_USTADZAH = 'Ustadzah Pembimbing'
 export const LABEL_PEMBIMBING_UMUM = 'Pembimbing'
+export const LABEL_PENGAMPU_HAFALAN = "Pengampu Hafalan Al Qur'an"
+
+/** Jabatan di kolom kanan Rapor HQ: ustadz/ustadzah bila peran diketahui, selain itu pengampu hafalan. */
+export function labelPengampuRaporHq(label?: string | null) {
+  const teks = String(label || '').trim()
+  if (/ustadzah/i.test(teks)) return LABEL_PEMBIMBING_USTADZAH
+  if (/\bustadz\b/i.test(teks)) return LABEL_PEMBIMBING_USTADZ
+  return LABEL_PENGAMPU_HAFALAN
+}
 
 function teksRole(nilai: unknown) {
   if (Array.isArray(nilai)) return nilai.map((item) => String(item ?? '').trim()).filter(Boolean).join(' ')

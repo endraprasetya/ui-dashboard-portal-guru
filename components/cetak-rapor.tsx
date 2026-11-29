@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { TombolKembaliCetak } from '@/components/tombol-kembali-cetak'
+import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
+import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
 import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { fetchRaporSiswa, type DataRapor } from '@/lib/rapor'
@@ -120,9 +122,12 @@ export function CetakRaporHalaman({ idSiswa }: { idSiswa: string }) {
 }
 
 function LembarRapor({ data }: { data: DataRapor }) {
-  const niyPembimbing = niyDariNamaPembimbing(data.siswa.pembimbing) || data.siswa.pembimbingNiy
+  const namaPembimbing = normalisasiGelarNama(data.siswa.pembimbing)
+  const namaKepsek = normalisasiGelarNama(data.kepsek.nama)
+  const niyPembimbing = niyDariNamaPembimbing(namaPembimbing || data.siswa.pembimbing) || data.siswa.pembimbingNiy
   const { siswa } = data
   const tempatTanggal = `${data.lokasi}, ${data.tanggalCetak}`
+  const labelPengampu = labelPengampuRaporHq()
 
   return (
     <article className="lembar-rapor mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[11pt] leading-snug shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none">
@@ -266,8 +271,8 @@ function LembarRapor({ data }: { data: DataRapor }) {
             <td>{tempatTanggal}</td>
           </tr>
           <tr>
-            <td>Ustadz Pembimbing</td>
             <td>Kepala Sekolah</td>
+            <td>{labelPengampu}</td>
           </tr>
           <tr>
             <td className="ruang" />
@@ -275,18 +280,18 @@ function LembarRapor({ data }: { data: DataRapor }) {
           </tr>
           <tr>
             <td>
-              <span className="font-bold underline">{garis(siswa.pembimbing)}</span>
+              <span className="font-bold underline">{garis(namaKepsek || data.kepsek.nama)}</span>
+              <br />
+              NIY. {garis(data.kepsek.niy, 14)}
+            </td>
+            <td>
+              <span className="font-bold underline">{garis(namaPembimbing || siswa.pembimbing)}</span>
               {niyPembimbing ? (
                 <>
                   <br />
                   NIY. {niyPembimbing}
                 </>
               ) : null}
-            </td>
-            <td>
-              <span className="font-bold underline">{garis(data.kepsek.nama)}</span>
-              <br />
-              NIY. {garis(data.kepsek.niy, 14)}
             </td>
           </tr>
         </tbody>

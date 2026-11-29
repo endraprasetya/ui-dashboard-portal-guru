@@ -1,5 +1,7 @@
 import { tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
+import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
+import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
 import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
 import { formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
 
@@ -181,24 +183,28 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   y += 10
   pdf.setFont('times', 'normal')
   pdf.setFontSize(10)
-  pdf.text(tempatTanggalPengesahanRaporHq(data.lokasi), 160, y, { align: 'center' })
-  y += 8
-  pdf.text('Orang Tua / Wali Siswa', 40, y, { align: 'center' })
-  pdf.text(siswa.labelPembimbing || 'Ustadz Pembimbing', 105, y, { align: 'center' })
-  pdf.text('Kepala Sekolah', 165, y, { align: 'center' })
-  y += padat ? 22 : 28
+  const xKiri = 55
+  const xKanan = 155
+  const namaKepsek = normalisasiGelarNama(data.kepsek.nama) || '........................'
+  const namaPengampu = normalisasiGelarNama(siswa.pembimbing) || '........................'
+  pdf.text(tempatTanggalPengesahanRaporHq(data.lokasi), xKanan, y, { align: 'center' })
+  y += 5
+  pdf.text('Mengetahui,', xKiri, y, { align: 'center' })
+  pdf.text(labelPengampuRaporHq(siswa.labelPembimbing), xKanan, y, { align: 'center' })
+  y += 5
+  pdf.text('Kepala Sekolah', xKiri, y, { align: 'center' })
+  y += padat ? 18 : 24
   pdf.setFont('times', 'bold')
-  pdf.text('........................', 40, y, { align: 'center' })
-  pdf.text(siswa.pembimbing || '........................', 105, y, { align: 'center' })
-  pdf.text(data.kepsek.nama || '........................', 165, y, { align: 'center' })
-  const niyPembimbing = niyDariNamaPembimbing(siswa.pembimbing)
-  if (niyPembimbing) {
-    pdf.setFont('times', 'normal')
-    pdf.text(`NIY. ${niyPembimbing}`, 105, y + 5, { align: 'center' })
-  }
+  pdf.text(namaKepsek, xKiri, y, { align: 'center' })
+  pdf.text(namaPengampu, xKanan, y, { align: 'center' })
+  const niyPembimbing = niyDariNamaPembimbing(namaPengampu)
   if (data.kepsek.niy) {
     pdf.setFont('times', 'normal')
-    pdf.text(`NIY. ${data.kepsek.niy}`, 165, y + 5, { align: 'center' })
+    pdf.text(`NIY. ${data.kepsek.niy}`, xKiri, y + 5, { align: 'center' })
+  }
+  if (niyPembimbing) {
+    pdf.setFont('times', 'normal')
+    pdf.text(`NIY. ${niyPembimbing}`, xKanan, y + 5, { align: 'center' })
   }
 
   return pdf.output('blob')

@@ -9,6 +9,7 @@ import { BendaharaValidasiKas } from '@/components/bendahara-validasi-kas'
 import { LaporanKeuangan } from '@/components/laporan-keuangan'
 import { kanonUnitKeuangan } from '@/lib/kasir'
 import {
+  adalahBendaharaYayasan,
   tujuanSetelahLogin,
   validasiSesiBendahara,
   type AkunSesi,
@@ -79,6 +80,7 @@ export function DashboardBendahara() {
   const nama = String(user.nama_lengkap || user.nama || user.username || 'Bendahara')
   const unit = String(user.unit || '').trim()
   const unitKunci = kanonUnitKeuangan(unit)
+  const yayasan = adalahBendaharaYayasan(user)
   const peran = String(user.role || 'Bendahara').trim()
   return (
     <div className="min-h-screen bg-[#f4f7f5] text-slate-800">
@@ -92,16 +94,20 @@ export function DashboardBendahara() {
               {unit && unit !== 'Semua Unit' ? ` · Unit ${unit}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <a href="#catat-transaksi" className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-2 text-xs font-bold">
-              <Wallet className="size-3.5" /> Catat Transaksi
-            </a>
-            <a href="#laporan-keuangan" className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold">
-              <ScrollText className="size-3.5" /> Laporan
-            </a>
-            {unitKunci ? (
-              <a href="#keuangan-tunggakan" className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {yayasan || unitKunci ? (
+              <a href="#keuangan-tunggakan" className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-2 text-xs font-bold">
                 <Wallet className="size-3.5" /> Tunggakan AMPSS
+              </a>
+            ) : null}
+            {unitKunci ? (
+              <a href="#catat-transaksi" className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold">
+                <Wallet className="size-3.5" /> Catat Transaksi
+              </a>
+            ) : null}
+            {yayasan || unitKunci ? (
+              <a href="#laporan-keuangan" className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold">
+                <ScrollText className="size-3.5" /> Laporan
               </a>
             ) : null}
             {unitKunci ? (
@@ -132,42 +138,61 @@ export function DashboardBendahara() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        {unitKunci ? (
-          tampilan === 'absensi-piket' ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="mb-3 flex items-center gap-2">
-                <ClipboardCheck className="size-5 text-emerald-800" />
-                <div>
-                  <h2 className="text-sm font-extrabold text-slate-900">Absensi Piket</h2>
-                  <p className="text-xs text-slate-500">
-                    Akun Bendahara yang terjadwal piket dapat mencatat Hadir atau Izin Piket Pagi dan Sore di sini.
-                  </p>
-                </div>
+        {tampilan === 'absensi-piket' && unitKunci ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center gap-2">
+              <ClipboardCheck className="size-5 text-emerald-800" />
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Absensi Piket</h2>
+                <p className="text-xs text-slate-500">
+                  Akun Bendahara yang terjadwal piket dapat mencatat Hadir atau Izin Piket Pagi dan Sore di sini.
+                </p>
               </div>
-              <AbsensiPiket onBack={() => setTampilan('beranda')} currentUser={user} tanpaHeader />
-            </section>
-          ) : (
-            <>
-              <BendaharaCatatTransaksi
-                user={user}
-                unit={unitKunci}
-                onTersimpan={() => setSegarLaporan((nilai) => nilai + 1)}
+            </div>
+            <AbsensiPiket onBack={() => setTampilan('beranda')} currentUser={user} tanpaHeader />
+          </section>
+        ) : null}
+
+        {tampilan === 'beranda' ? (
+          <>
+            {(yayasan || unitKunci) && (
+              <ModulKeuangan
+                unit={yayasan ? 'Semua Unit' : unitKunci}
+                bolehPilihUnit={yayasan}
               />
-              <BendaharaValidasiKas
-                namaBendahara={nama}
-                unit={unitKunci}
-                user={user}
-                onSetelahValidasi={() => setSegarLaporan((nilai) => nilai + 1)}
+            )}
+
+            {unitKunci ? (
+              <>
+                <BendaharaCatatTransaksi
+                  user={user}
+                  unit={unitKunci}
+                  onTersimpan={() => setSegarLaporan((nilai) => nilai + 1)}
+                />
+                <BendaharaValidasiKas
+                  namaBendahara={nama}
+                  unit={unitKunci}
+                  user={user}
+                  onSetelahValidasi={() => setSegarLaporan((nilai) => nilai + 1)}
+                />
+              </>
+            ) : null}
+
+            {(yayasan || unitKunci) && (
+              <LaporanKeuangan
+                unit={yayasan ? 'Semua Unit' : unitKunci}
+                bolehPilihUnit={yayasan}
+                segar={segarLaporan}
               />
-              <LaporanKeuangan unit={unitKunci} judul={`Laporan keuangan unit ${unitKunci}`} segar={segarLaporan} />
-              <ModulKeuangan unit={unitKunci} />
-            </>
-          )
-        ) : (
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Unit akun belum terbaca dari tabel users. Data tidak dialihkan ke unit Nogosari.
-          </p>
-        )}
+            )}
+
+            {!yayasan && !unitKunci ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Unit akun belum terbaca dari tabel users. Data tidak dialihkan ke unit Nogosari.
+              </p>
+            ) : null}
+          </>
+        ) : null}
       </main>
     </div>
   )

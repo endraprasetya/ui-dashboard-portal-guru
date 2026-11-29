@@ -14,6 +14,7 @@ import {
   type MapelKurmer,
 } from '@/lib/kkm-kurmer'
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
+import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { excludeAlumniSiswa, isKelasAlumni, unitLogin, unitSama } from '@/lib/siswa'
 import { resolveIdentitasSiswaCetak } from '@/lib/identitas-siswa-cetak'
 import { supabase } from '@/lib/supabase'
@@ -31,6 +32,14 @@ export type { KelompokMapelKurmer } from '@/lib/kkm-kurmer'
 
 export const JENIS_ASESMEN_KURMER = ['ASTS', 'ASAS'] as const
 export type JenisAsesmenKurmer = (typeof JENIS_ASESMEN_KURMER)[number]
+
+/** Tanggal pengesahan cetak Rapor Kurmer ASAS. Perbarui tiap periode asesmen. */
+export const TANGGAL_PENGESAHAN_RAPOR_KURMER_ASAS = '19 Desember 2026'
+
+export function tempatTanggalPengesahanRaporKurmerAsas(lokasi?: string) {
+  const tempat = String(lokasi || '').trim() || 'Nogosari'
+  return `${tempat}, ${TANGGAL_PENGESAHAN_RAPOR_KURMER_ASAS}`
+}
 export const MODE_LEGER_KURMER = ['ASTS', 'ASAS', 'NA'] as const
 export type ModeLegerKurmer = (typeof MODE_LEGER_KURMER)[number]
 
@@ -954,10 +963,10 @@ export function susunDataCetakDariMemori(
       semester: filter.semester,
       jenis_asesmen: filter.jenisAsesmen,
       catatan_wali: catatan.catatan_wali,
-      nama_wali: catatan.nama_wali,
-      nama_kepsek: catatan.nama_kepsek,
+      nama_wali: normalisasiGelarNama(catatan.nama_wali),
+      nama_kepsek: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama),
     },
-    kepsek: { nama: catatan.nama_kepsek || kepsek.nama, niy: kepsek.niy },
+    kepsek: { nama: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama), niy: kepsek.niy },
     lokasi: lokasi || teks(siswa.unit),
   }
 }
@@ -990,8 +999,10 @@ export async function fetchDataCetakKurmer(
 
   const milik = nilai.filter((row) => row.id_siswa === idSiswa)
   const ringkas = ringkasNilaiSiswa(milik, filterEfektif.jenisAsesmen, siswa.kelas)
-  const namaWali = catatan?.nama_wali || teks(currentUser?.nama_lengkap || currentUser?.nama || currentUser?.username)
-  const namaKepsek = catatan?.nama_kepsek || pejabat.kepsek.nama
+  const namaWali = normalisasiGelarNama(
+    catatan?.nama_wali || teks(currentUser?.nama_lengkap || currentUser?.nama || currentUser?.username),
+  )
+  const namaKepsek = normalisasiGelarNama(catatan?.nama_kepsek || pejabat.kepsek.nama)
 
   return {
     siswa: siswaLengkap,

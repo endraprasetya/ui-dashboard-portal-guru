@@ -20,10 +20,18 @@ function LencanaTagihan({ status }: { status: StatusTagihan }) {
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{status}</span>
 }
 
-export function KartuRekapanTagihan({ baris, periode }: { baris: BarisRekapan[]; periode: string }) {
+export function KartuRekapanTagihan({
+  baris,
+  periode,
+  posisiTanggal,
+}: {
+  baris: BarisRekapan[]
+  periode: string
+  posisiTanggal?: string
+}) {
   const [buka, setBuka] = useState(false)
   const belum = baris.filter((item) => item.status === 'Belum')
-  const nominal = belum.reduce((jumlah, item) => jumlah + item.nominal, 0)
+  const nominal = Math.max(0, belum.reduce((jumlah, item) => jumlah + Math.max(0, item.nominal), 0))
 
   return (
     <>
@@ -36,15 +44,26 @@ export function KartuRekapanTagihan({ baris, periode }: { baris: BarisRekapan[];
         </span>
         <span className="mt-2 block text-xl font-black text-slate-900">{belum.length} belum</span>
         <span className="mt-1 block text-xs font-medium text-slate-600">
+          {posisiTanggal ? `Posisi per akhir ${posisiTanggal}. ` : ''}
           {periode}. Sisa {rupiah(nominal)}. Filter per siswa, kelas, dan bulan.
         </span>
       </button>
-      {buka && <ModalRekapanTagihan baris={baris} periode={periode} onTutup={() => setBuka(false)} />}
+      {buka && <ModalRekapanTagihan baris={baris} periode={periode} posisiTanggal={posisiTanggal} onTutup={() => setBuka(false)} />}
     </>
   )
 }
 
-function ModalRekapanTagihan({ baris, periode, onTutup }: { baris: BarisRekapan[]; periode: string; onTutup: () => void }) {
+function ModalRekapanTagihan({
+  baris,
+  periode,
+  posisiTanggal,
+  onTutup,
+}: {
+  baris: BarisRekapan[]
+  periode: string
+  posisiTanggal?: string
+  onTutup: () => void
+}) {
   const [kelas, setKelas] = useState('semua')
   const [bulan, setBulan] = useState('semua')
   const [status, setStatus] = useState<'semua' | StatusTagihan>('semua')
@@ -89,7 +108,7 @@ function ModalRekapanTagihan({ baris, periode, onTutup }: { baris: BarisRekapan[
   return (
     <ModalKerangka
       judul="Rekapan Tagihan"
-      keterangan={`${periode}. Syahriah dan katering setelah bulan berjalan tidak dihitung. PSB, buku, dan ASAS tampil pada semua bulan.`}
+      keterangan={`${posisiTanggal ? `Posisi per akhir ${posisiTanggal}. Pembayaran setelah tanggal ini tetap berstatus belum lunas. ` : ''}${periode}. Syahriah dan katering setelah bulan berjalan tidak dihitung. PSB, buku, dan ASAS tampil pada semua bulan.`}
       onTutup={onTutup}
       lebar="max-w-6xl"
     >

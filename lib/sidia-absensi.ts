@@ -1,4 +1,9 @@
+import { kanonNamaUnit } from '@/lib/siswa'
+
 export type KelompokSidia = 'Putra' | 'Putri'
+
+/** Hanya Nogosari yang punya kredensial scraping SIDIA di server. */
+export const UNIT_SIDIA_AKTIF = 'Nogosari'
 
 export type StatusKehadiranSidia = 'Masuk' | 'Tidak Masuk' | 'Izin'
 
@@ -126,6 +131,25 @@ function parseTanggalSidia(html: string, jamFallback?: string) {
   if (!bulan) return { tanggal: '', jam }
   const tanggal = `${m[3]}-${String(bulan).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`
   return { tanggal, jam }
+}
+
+export function sidiaTersediaUntukUnit(unit?: string | null) {
+  return kanonNamaUnit(unit) === UNIT_SIDIA_AKTIF
+}
+
+function pesanSidiaKosong(unit?: string | null) {
+  const nama = kanonNamaUnit(unit) || String(unit || '').trim() || 'ini'
+  return `Data presensi SIDIA untuk unit ${nama} belum tersedia. Kredensial scraping unit ini belum diatur, dan data unit lain tidak ditampilkan.`
+}
+
+function lembagaMilikUnit(lembaga: string, unit: string) {
+  const kunci = kanonNamaUnit(unit).toLowerCase()
+  if (!kunci) return false
+  const teks = lembaga.toLowerCase()
+  const dikenal = ['kartasura', 'nogosari', 'cepogo']
+  const disebut = dikenal.filter((nama) => teks.includes(nama))
+  if (disebut.length > 0) return disebut.includes(kunci)
+  return kunci === UNIT_SIDIA_AKTIF.toLowerCase()
 }
 
 function kelompokDariLembaga(lembaga: string): KelompokSidia {
@@ -361,9 +385,20 @@ function hitungRingkas(baris: BarisAbsensiSidia[]) {
   }
 }
 
-export async function muatRekapAbsensiSidia(tanggal: string): Promise<RekapAbsensiSidia> {
+function rekapHarianKosong(tanggal: string, pesan: string): RekapAbsensiSidia {
+  return {
+    tanggal,
+    diambilPada: new Date().toISOString(),
+    catatan: [pesan],
+    ringkas: hitungRingkas([]),
+    baris: [],
+  }
+}
+
+export async function muatRekapAbsensiSidia(tanggal: string, unit?: string): Promise<RekapAbsensiSidia> {
   const tanggalIso = tanggal.slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalIso)) throw new Error('Format tanggal SIDIA tidak valid (YYYY-MM-DD).')
+  if (!sidiaTersediaUntukUnit(unit)) return rekapHarianKosong(tanggalIso, pesanSidiaKosong(unit))
 
   const catatan: string[] = []
   const baris: BarisAbsensiSidia[] = []
@@ -381,12 +416,17 @@ export async function muatRekapAbsensiSidia(tanggal: string): Promise<RekapAbsen
     throw new Error(catatan.join(' '))
   }
 
+  const milik = baris.filter((item) => lembagaMilikUnit(item.lembaga, UNIT_SIDIA_AKTIF))
+  if (milik.length === 0 && baris.length > 0) {
+    catatan.push('Data SIDIA unit lain tidak ditampilkan.')
+  }
+
   return {
     tanggal: tanggalIso,
     diambilPada: new Date().toISOString(),
     catatan,
-    ringkas: hitungRingkas(baris),
-    baris,
+    ringkas: hitungRingkas(milik),
+    baris: milik,
   }
 }
 
@@ -410,10 +450,25 @@ function kunciKaryawan(kelompok: KelompokSidia, nama: string) {
 }
 
 /** Rekap satu bulan. SIDIA dipanggil per rentang tanggal (bukan per hari) dan foto tidak ikut dikirim. */
-export async function muatRekapBulananSidia(tahun: number, bulan: number): Promise<RekapBulananSidia> {
+function rekapBulananKosong(tahun: number, bulan: number, pesan: string): RekapBulananSidia {
+  const jumlahHari = new Date(tahun, bulan, 0).getDate()
+  return {
+    tahun,
+    bulan,
+    jumlahHari: Number.isFinite(jumlahHari) && jumlahHari > 0 ? jumlahHari : 31,
+    labelBulan: `${NAMA_BULAN[bulan - 1] || ''} ${tahun}`.trim(),
+    diambilPada: new Date().toISOString(),
+    catatan: [pesan],
+    lembaga: [],
+    baris: [],
+  }
+}
+
+export async function muatRekapBulananSidia(tahun: number, bulan: number, unit?: string): Promise<RekapBulananSidia> {
   if (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100 || !Number.isInteger(bulan) || bulan < 1 || bulan > 12) {
     throw new Error('Bulan atau tahun rekap presensi tidak valid.')
   }
+  if (!sidiaTersediaUntukUnit(unit)) return rekapBulananKosong(tahun, bulan, pesanSidiaKosong(unit))
   const jumlahHari = new Date(tahun, bulan, 0).getDate()
   const mm = String(bulan).padStart(2, '0')
   const dari = `${tahun}-${mm}-01`
@@ -432,9 +487,13 @@ export async function muatRekapBulananSidia(tahun: number, bulan: number): Promi
     }),
   )
   const catatan = hasilKelompok.map((item) => item.catatan).filter(Boolean)
-  const harian = hasilKelompok.flatMap((item) => item.baris)
+  const mentahHarian = hasilKelompok.flatMap((item) => item.baris)
+  const harian = mentahHarian.filter((item) => lembagaMilikUnit(item.lembaga, UNIT_SIDIA_AKTIF))
+  if (harian.length === 0 && mentahHarian.length > 0) {
+    catatan.push('Data SIDIA unit lain tidak ditampilkan.')
+  }
 
-  if (harian.length === 0 && catatan.length > 0) {
+  if (mentahHarian.length === 0 && catatan.length > 0) {
     throw new Error(catatan.join(' '))
   }
 

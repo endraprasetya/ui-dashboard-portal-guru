@@ -22,6 +22,19 @@ export function adalahBendahara(user?: { role?: string } | null) {
   return adalahPeranBendahara(user?.role)
 }
 
+/** Bendahara lintas unit: peran `Bendahara Yayasan` / `bendahara_yayasan`, termasuk akun Galih Catur Wicaksono. */
+export function adalahBendaharaYayasan(
+  user?: { role?: string | null; nama_lengkap?: string | null; nama?: string | null; username?: string | null } | null,
+) {
+  const peran = teksPeran(user?.role).replace(/[\s-]+/g, '_')
+  if (peran.includes('bendahara') && peran.includes('yayasan')) return true
+  const nama = `${user?.nama_lengkap || ''} ${user?.nama || ''} ${user?.username || ''}`
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+  return peran.includes('bendahara') && nama.includes('galih catur wicaksono')
+}
+
 export function adalahPeranKasir(role?: string | null) {
   const peran = teksPeran(role)
   return Boolean(peran) && peran.includes('kasir')

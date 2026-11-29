@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Printer, RefreshCw, X } from 'lucide-react'
+import { headerSesiPortal } from '@/lib/sesi-portal'
 import type { BarisBulanSidia, KelompokSidia, RekapBulananSidia, SelBulanSidia } from '@/lib/sidia-absensi'
 import { todayInputValue } from '@/lib/jurnal'
 
@@ -76,7 +77,13 @@ function kelompokTampil(baris: BarisBulanSidia[], unit: 'Semua' | KelompokSidia,
   return [...grup.entries()]
 }
 
-export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModal?: boolean }) {
+export function RekapBulananPresensiKaryawan({
+  dalamModal = false,
+  unitSekolah = '',
+}: {
+  dalamModal?: boolean
+  unitSekolah?: string
+}) {
   const [bulan, setBulan] = useState(bulanAwal)
   const [unit, setUnit] = useState<'Semua' | KelompokSidia>('Semua')
   const [lembaga, setLembaga] = useState('Semua')
@@ -92,10 +99,16 @@ export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModa
     setMemuat(true)
     setGalat('')
     try {
-      const res = await fetch(
-        `/api/kepsek/sidia-absensi?mode=bulanan&tahun=${tahun}&bulan=${angkaBulan}`,
-        { cache: 'no-store' },
-      )
+      const params = new URLSearchParams({
+        mode: 'bulanan',
+        tahun: String(tahun),
+        bulan: String(angkaBulan),
+      })
+      if (unitSekolah) params.set('unit', unitSekolah)
+      const res = await fetch(`/api/kepsek/sidia-absensi?${params}`, {
+        cache: 'no-store',
+        headers: headerSesiPortal(),
+      })
       const json = (await res.json()) as RekapBulananSidia | { pesan?: string }
       if (!res.ok) throw new Error(('pesan' in json && json.pesan) || 'Rekap bulanan belum dapat dimuat.')
       setData(json as RekapBulananSidia)
@@ -105,7 +118,7 @@ export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModa
     } finally {
       setMemuat(false)
     }
-  }, [bulan])
+  }, [bulan, unitSekolah])
 
   useEffect(() => {
     void muat()
@@ -317,7 +330,7 @@ export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModa
       {!memuat && galat ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{galat}</p>
       ) : null}
-      {!memuat && !galat && data?.catatan?.length ? (
+      {!memuat && !galat && barisEkspor.length > 0 && data?.catatan?.length ? (
         <ul className="mb-2 space-y-1 text-xs text-amber-800">
           {data.catatan.map((item) => (
             <li key={item}>{item}</li>
@@ -325,7 +338,9 @@ export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModa
         </ul>
       ) : null}
       {!memuat && !galat && barisEkspor.length === 0 ? (
-        <p className="py-4 text-center text-sm text-slate-500">Belum ada presensi karyawan pada bulan dan unit ini.</p>
+        <p className="py-4 text-center text-sm text-slate-500">
+          {data?.catatan?.[0] || 'Belum ada presensi karyawan pada bulan dan unit ini.'}
+        </p>
       ) : null}
 
       {!memuat && !galat && barisEkspor.length > 0 ? (
@@ -400,7 +415,15 @@ export function RekapBulananPresensiKaryawan({ dalamModal = false }: { dalamModa
   )
 }
 
-export function ModalRekapBulananPresensiKaryawan({ buka, onTutup }: { buka: boolean; onTutup: () => void }) {
+export function ModalRekapBulananPresensiKaryawan({
+  buka,
+  unit,
+  onTutup,
+}: {
+  buka: boolean
+  unit: string
+  onTutup: () => void
+}) {
   useEffect(() => {
     if (!buka) return
     const padaEscape = (e: KeyboardEvent) => {
@@ -446,7 +469,7 @@ export function ModalRekapBulananPresensiKaryawan({ buka, onTutup }: { buka: boo
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4">
-          <RekapBulananPresensiKaryawan dalamModal />
+          <RekapBulananPresensiKaryawan dalamModal unitSekolah={unit} />
         </div>
         <div className="no-print-modal-rekap shrink-0 border-t border-slate-100 px-4 py-3">
           <button

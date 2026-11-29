@@ -12,6 +12,7 @@ import {
 } from '@/lib/cetak-rapor-tahfidz'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
+import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
 import { formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
 
 /** Ambang jumlah surah: ≤ lega; > padat (muat 1 halaman). */
@@ -49,7 +50,7 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
   .kotak-merah { background: #ef4444 !important; color: #fff !important; font-weight: 700; text-align: center; }
   .kotak-hijau { background: #22c55e !important; color: #000 !important; font-weight: 700; text-align: center; font-size: 14pt; }
   .nama-arab { font-family: var(--font-amiri), "Times New Roman", serif; font-size: 11pt; }
-  .ttd-rapor td { border: none !important; text-align: center; vertical-align: top; width: 33.33%; padding: 0; }
+  .ttd-rapor td { border: none !important; text-align: center; vertical-align: top; width: 50%; padding: 0 4px; }
   .ttd-rapor .ruang { height: 14mm; }
   .blok-tanda-tangan {
     break-inside: avoid;
@@ -184,6 +185,7 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
     : 'SD ISLAM TERPADU AL MADINAH'
   const nisNisn = formatTeksNisNisn(siswa.nis, siswa.nisn, ' / ')
   const tempatTanggal = tempatTanggalPengesahanRaporHq(data.lokasi)
+  const labelPengampu = labelPengampuRaporHq(siswa.labelPembimbing)
 
   return (
     <article
@@ -313,23 +315,26 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
       <table className="ttd-rapor mt-3 text-[10pt]">
         <tbody>
           <tr>
-            <td />
-            <td />
+            <td>Mengetahui,</td>
             <td>{tempatTanggal}</td>
           </tr>
           <tr>
-            <td>Orang Tua / Wali Siswa</td>
-            <td>{siswa.labelPembimbing || 'Ustadz Pembimbing'}</td>
             <td>Kepala Sekolah</td>
+            <td>{labelPengampu}</td>
           </tr>
           <tr>
-            <td className="ruang" />
             <td className="ruang" />
             <td className="ruang" />
           </tr>
           <tr>
             <td>
-              <span className="font-bold underline">{'.'.repeat(22)}</span>
+              <span className="font-bold underline">{garis(namaKepsek || data.kepsek.nama)}</span>
+              {data.kepsek.niy ? (
+                <>
+                  <br />
+                  NIY. {data.kepsek.niy}
+                </>
+              ) : null}
             </td>
             <td>
               <span className="font-bold underline">{garis(namaPembimbing || siswa.pembimbing)}</span>
@@ -337,15 +342,6 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
                 <>
                   <br />
                   NIY. {niyPembimbing}
-                </>
-              ) : null}
-            </td>
-            <td>
-              <span className="font-bold underline">{garis(namaKepsek || data.kepsek.nama)}</span>
-              {data.kepsek.niy ? (
-                <>
-                  <br />
-                  NIY. {data.kepsek.niy}
                 </>
               ) : null}
             </td>

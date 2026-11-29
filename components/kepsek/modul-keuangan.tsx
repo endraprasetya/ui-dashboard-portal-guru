@@ -1,12 +1,15 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Banknote, ChevronRight, Printer, RefreshCw, Search, Users, Wallet } from 'lucide-react'
+import { Banknote, ChevronRight, Printer, RefreshCw, Search, Users, Wallet, X } from 'lucide-react'
+import { siswaLunasPadaFilter } from '@/lib/keuangan-filter-tanggal'
 import { ModalKerangka } from '@/components/kepsek/modal-kerangka'
 import { KartuRekapanTagihan } from '@/components/kepsek/rekapan-tagihan'
 import { SuratTunggakan } from '@/components/kepsek/surat-tunggakan'
 import { BarisAksiSyaratAsas, PratinjauCetakSyaratAsas, type JenisCetakSyaratAsas } from '@/components/kepsek/cetak-syarat-asas'
 import { labelTapel } from '@/lib/ampss-urai'
+import { headerSesiPortal } from '@/lib/sesi-portal'
+import { TombolFilterUnitKeuangan } from '@/components/tombol-filter-unit-keuangan'
 import { LencanaYatim } from '@/components/lencana-yatim'
 import type { DetailTunggakan, RekapKeuangan, SiswaTunggakan, StatusBayar } from '@/lib/keuangan-tipe'
 import type { RekapSyaratAsas } from '@/lib/syarat-asas'
@@ -34,7 +37,7 @@ function LencanaStatus({ status, yatim }: { status: StatusBayar; yatim?: boolean
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{status}</span>
 }
 
-export function ModulKeuangan({ unit }: { unit: string }) {
+export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; bolehPilihUnit?: boolean }) {
   const [data, setData] = useState<RekapKeuangan | null>(null)
   const [galat, setGalat] = useState('')
   const [memuat, setMemuat] = useState(true)
@@ -54,14 +57,19 @@ export function ModulKeuangan({ unit }: { unit: string }) {
   const [pratinjauAsas, setPratinjauAsas] = useState<JenisCetakSyaratAsas | null>(null)
   const permintaanDetail = useRef(0)
   const permintaanSyaratAsas = useRef(0)
+  const [unitPilih, setUnitPilih] = useState(bolehPilihUnit ? 'Semua Unit' : unit)
+  const [filterTanggal, setFilterTanggal] = useState('')
+  const unitAktif = bolehPilihUnit ? unitPilih : unit
+  const semuaUnit = bolehPilihUnit && unitAktif === 'Semua Unit'
 
   const muat = (segar = false) => {
     setMemuat(true)
     setGalat('')
     if (segar) setSyaratAsas(null)
-    const params = new URLSearchParams({ unit })
+    const params = new URLSearchParams({ unit: unitAktif })
     if (segar) params.set('segar', '1')
-    fetch(`/api/kepsek/keuangan?${params}`)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(filterTanggal)) params.set('tanggal', filterTanggal)
+    fetch(`/api/kepsek/keuangan?${params}`, { headers: headerSesiPortal(), cache: 'no-store' })
       .then(async (respon) => {
         const json = await respon.json()
         if (!respon.ok) throw new Error(json.pesan || 'Data keuangan belum dapat dimuat.')
@@ -76,9 +84,9 @@ export function ModulKeuangan({ unit }: { unit: string }) {
     setPratinjauAsas(null)
     setKelasCetakAsas('semua')
     muat(false)
-    // unit menentukan sekolah AMPSS yang dimuat
+    // unitAktif & filter tanggal menentukan data AMPSS + kas
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit])
+  }, [unitAktif, filterTanggal])
 
   const kelasPilihan = useMemo(() => {
     const daftar = new Set((data?.siswa || []).map((baris) => baris.kelas))
@@ -98,7 +106,11 @@ export function ModulKeuangan({ unit }: { unit: string }) {
       }
       if (kelas !== 'semua' && baris.kelas !== kelas) return false
       if (!kata) return true
-      return baris.nama.toLowerCase().includes(kata) || baris.nis.includes(kata)
+      return (
+        baris.nama.toLowerCase().includes(kata) ||
+        baris.nis.includes(kata) ||
+        String(baris.unit || '').toLowerCase().includes(kata)
+      )
     })
   }, [data, cari, kelas, status, panel])
 
@@ -118,9 +130,9 @@ export function ModulKeuangan({ unit }: { unit: string }) {
     const tiket = ++permintaanSyaratAsas.current
     setSyaratAsasMuat(true)
     setSyaratAsasGalat('')
-    const params = new URLSearchParams({ unit })
+    const params = new URLSearchParams({ unit: unitAktif })
     if (segar) params.set('segar', '1')
-    return fetch(`/api/kepsek/keuangan/syarat-asas?${params}`)
+    return fetch(`/api/kepsek/keuangan/syarat-asas?${params}`, { headers: headerSesiPortal(), cache: 'no-store' })
       .then(async (respon) => {
         const json = await respon.json()
         if (!respon.ok) throw new Error(json.pesan || 'Rekap syarat ASAS belum dapat dimuat.')
@@ -148,13 +160,24 @@ export function ModulKeuangan({ unit }: { unit: string }) {
       .catch(() => undefined)
   }
 
-  const bukaDetail = (nis: string) => {
+  const gantiUnit = (berikutnya: string) => {
+    setUnitPilih(berikutnya)
+    setCari('')
+    setKelas('semua')
+    setHalaman(0)
+    setPanel(null)
+    setDetail(null)
+    setSyaratAsas(null)
+  }
+
+  const bukaDetail = (nis: string, unitBaris?: string) => {
     const tiket = ++permintaanDetail.current
     setDetail(null)
     setDetailGalat('')
     setDetailMuat(true)
-    const params = new URLSearchParams({ unit })
-    fetch(`/api/kepsek/keuangan/${encodeURIComponent(nis)}?${params}`)
+    const params = new URLSearchParams({ unit: unitBaris || unitAktif })
+    if (data?.filterTanggal) params.set('tanggal', data.filterTanggal)
+    fetch(`/api/kepsek/keuangan/${encodeURIComponent(nis)}?${params}`, { headers: headerSesiPortal(), cache: 'no-store' })
       .then(async (respon) => {
         const json = await respon.json()
         if (!respon.ok) throw new Error(json.pesan || 'Rincian tagihan belum dapat dimuat.')
@@ -179,9 +202,47 @@ export function ModulKeuangan({ unit }: { unit: string }) {
           </div>
           <p className="mt-1 text-xs text-slate-500">
             {data
-              ? `${data.sekolah} · tahun pelajaran ${data.tapel || '—'} · tunggakan ${data.periodeTagihan || '—'} · diperbarui ${waktuLokal(data.diambilPada)} · unit ${unit}`
-              : `Sumber data admin AMPSS · unit ${unit}`}
+              ? `${data.sekolah} · tahun pelajaran ${data.tapel || '—'} · tunggakan ${data.periodeTagihan || '—'} · diperbarui ${waktuLokal(data.diambilPada)} · unit ${unitAktif}`
+              : `Sumber data admin AMPSS · unit ${unitAktif}`}
           </p>
+          {bolehPilihUnit ? (
+            <div className="mt-3 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Tunggakan & total pemasukan harian</p>
+              <TombolFilterUnitKeuangan
+                nilai={unitAktif}
+                onPilih={gantiUnit}
+                labelAria="Filter unit tunggakan dan pemasukan harian"
+              />
+            </div>
+          ) : null}
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="text-[11px] font-bold text-slate-600">
+              Filter tanggal
+              <input
+                type="date"
+                value={filterTanggal}
+                onChange={(event) => {
+                  setFilterTanggal(event.target.value)
+                  setHalaman(0)
+                  setPanel(null)
+                }}
+                className="mt-1 block rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-800"
+              />
+            </label>
+            {filterTanggal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterTanggal('')
+                  setHalaman(0)
+                  setPanel(null)
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <X className="size-3.5" /> Bersihkan tanggal
+              </button>
+            ) : null}
+          </div>
           {data?.catatan ? <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{data.catatan}</p> : null}
         </div>
         <button
@@ -197,7 +258,7 @@ export function ModulKeuangan({ unit }: { unit: string }) {
       {galat && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{galat}</p>}
       {memuat && !data && <p className="text-sm text-slate-500">Mengambil tagihan dan penerimaan dari AMPSS...</p>}
 
-      {data && (
+      {data && !semuaUnit && (
         <BarisAksiSyaratAsas
           kelas={kelasCetakAsas}
           kelasPilihan={kelasPilihan}
@@ -216,17 +277,25 @@ export function ModulKeuangan({ unit }: { unit: string }) {
               <ChevronRight className="size-4 text-amber-700/70" />
             </span>
             <span className="mt-2 block text-xl font-black text-slate-900">{rupiah(data.piutang)}</span>
-            <span className="mt-1 block text-xs font-medium text-slate-600">Piutang yang sudah jatuh tempo sampai bulan berjalan.</span>
+            <span className="mt-1 block text-xs font-medium text-slate-600">
+              {data.filterTanggal
+                ? `Posisi per akhir ${data.filterTanggal}. Pembayaran setelah tanggal ini tidak mengurangi saldo.`
+                : 'Piutang yang sudah jatuh tempo sampai bulan berjalan.'}
+            </span>
           </button>
           <button type="button" onClick={() => bukaPanel('masuk')} className={`${kelasKartu} border-emerald-200 bg-emerald-50`}>
             <span className="flex items-center justify-between gap-2 text-emerald-900">
               <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase">
-                <Banknote className="size-3.5" /> Dana masuk hari ini
+                <Banknote className="size-3.5" /> {data.filterTanggal ? 'Total pemasukan' : 'Total pemasukan harian'}
               </span>
               <ChevronRight className="size-4 text-emerald-700/70" />
             </span>
             <span className="mt-2 block text-xl font-black text-slate-900">{rupiah(data.penerimaanHariIni)}</span>
-            <span className="mt-1 block text-xs font-medium text-slate-600">Total penerimaan unit pada laporan bank AMPSS.</span>
+            <span className="mt-1 block text-xs font-medium text-slate-600">
+              {data.filterTanggal
+                ? `${data.siswaPelunasanPadaTanggal ?? 0} siswa pelunasan pada ${data.filterTanggal}. Hanya transaksi tanggal ini.`
+                : `Total pemasukan harian unit ${unitAktif} pada laporan bank AMPSS.`}
+            </span>
           </button>
           <button type="button" onClick={() => bukaPanel('menunggak')} className={`${kelasKartu} border-slate-200 bg-white`}>
             <span className="flex items-center justify-between gap-2 text-amber-800">
@@ -236,7 +305,11 @@ export function ModulKeuangan({ unit }: { unit: string }) {
               <ChevronRight className="size-4 text-slate-400" />
             </span>
             <span className="mt-2 block text-xl font-black text-slate-900">{data.siswaMenunggak}</span>
-            <span className="mt-1 block text-xs font-medium text-slate-600">Siswa dengan tagihan jatuh tempo yang masih terbuka.</span>
+            <span className="mt-1 block text-xs font-medium text-slate-600">
+              {data.filterTanggal
+                ? `Masih menunggak per akhir ${data.filterTanggal}.`
+                : 'Siswa dengan tagihan jatuh tempo yang masih terbuka.'}
+            </span>
           </button>
           <button type="button" onClick={() => bukaPanel('lunas')} className={`${kelasKartu} border-slate-200 bg-white`}>
             <span className="flex items-center justify-between gap-2 text-emerald-800">
@@ -244,9 +317,13 @@ export function ModulKeuangan({ unit }: { unit: string }) {
               <ChevronRight className="size-4 text-slate-400" />
             </span>
             <span className="mt-2 block text-xl font-black text-slate-900">{data.siswaLunas}</span>
-            <span className="mt-1 block text-xs font-medium text-slate-600">Siswa rombel aktif tanpa tagihan jatuh tempo.</span>
+            <span className="mt-1 block text-xs font-medium text-slate-600">
+              {data.filterTanggal
+                ? `Sudah lunas per akhir ${data.filterTanggal}. Pelunasan setelahnya tidak dihitung.`
+                : 'Siswa rombel aktif tanpa tagihan jatuh tempo.'}
+            </span>
           </button>
-          <KartuRekapanTagihan baris={data.rekapan} periode={data.periodeTagihan} />
+          <KartuRekapanTagihan baris={data.rekapan} periode={data.periodeTagihan} posisiTanggal={data.filterTanggal} />
           <button type="button" onClick={() => bukaPanel('subsidi')} className={`${kelasKartu} border-emerald-200 bg-emerald-50`}>
             <span className="flex items-center justify-between gap-2 text-emerald-900">
               <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase">
@@ -264,7 +341,7 @@ export function ModulKeuangan({ unit }: { unit: string }) {
 
       {data && panel && (
         <ModalKerangka
-          judul={judulPanel(panel)}
+          judul={judulPanel(panel, data)}
           keterangan={keteranganPanel(panel, data)}
           onTutup={() => setPanel(null)}
           lebar={panel === 'menunggak' || panel === 'lunas' || panel === 'subsidi' ? 'max-w-5xl' : 'max-w-3xl'}
@@ -302,7 +379,18 @@ export function ModulKeuangan({ unit }: { unit: string }) {
             </div>
           )}
           {panel === 'masuk' && (
-            <PanelPos judul="Penerimaan bank hari ini per jenis" baris={data.penerimaanPerItem} kosong="Belum ada penerimaan pada laporan bank hari ini." />
+            <div className="space-y-4">
+              <PanelPos
+                judul={data.filterTanggal ? `Penerimaan per jenis · ${data.filterTanggal}` : 'Penerimaan bank hari ini per jenis'}
+                baris={data.penerimaanPerItem}
+                kosong={
+                  data.filterTanggal
+                    ? 'Tidak ada penerimaan kas tervalidasi pada tanggal ini.'
+                    : 'Belum ada penerimaan pada laporan bank hari ini.'
+                }
+              />
+              {data.filterTanggal ? <DaftarPelunasanHari siswa={data.siswa} data={data} /> : null}
+            </div>
           )}
           {panel === 'subsidi' && (
             <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
@@ -331,6 +419,7 @@ export function ModulKeuangan({ unit }: { unit: string }) {
               onCetak={panel === 'menunggak' ? setSurat : undefined}
               labelYatim={panel === 'lunas' ? 'Anak Yatim' : undefined}
               aksiSyaratAsas={
+                semuaUnit ? null : (
                 <BarisAksiSyaratAsas
                   kelas={kelasCetakAsas}
                   kelasPilihan={kelasPilihan}
@@ -339,6 +428,7 @@ export function ModulKeuangan({ unit }: { unit: string }) {
                   memuat={syaratAsasMuat}
                   galat={syaratAsasGalat}
                 />
+                )
               }
             />
           )}
@@ -348,7 +438,11 @@ export function ModulKeuangan({ unit }: { unit: string }) {
       {(detail || detailMuat || detailGalat) && (
         <ModalKerangka
           judul={detail ? detail.nama : 'Rincian tunggakan'}
-          keterangan={detail ? `NIS ${detail.nis} · Kelas ${detail.kelas} · ${detail.status}` : 'Tagihan yang belum dibayar'}
+          keterangan={
+            detail
+              ? `NIS ${detail.nis} · Kelas ${detail.kelas} · ${detail.status}${data?.filterTanggal ? ` · posisi per akhir ${data.filterTanggal}` : ''}`
+              : 'Tagihan yang belum dibayar'
+          }
           onTutup={() => {
             permintaanDetail.current += 1
             setDetail(null)
@@ -408,13 +502,13 @@ export function ModulKeuangan({ unit }: { unit: string }) {
         </ModalKerangka>
       )}
     </section>
-    {surat && <SuratTunggakan siswa={surat} onTutup={() => setSurat(null)} />}
+    {surat && <SuratTunggakan siswa={surat} unit={surat.unit || unitAktif} onTutup={() => setSurat(null)} />}
     {pratinjauAsas && syaratAsas && (
       <PratinjauCetakSyaratAsas
         data={syaratAsas}
         jenis={pratinjauAsas}
         kelas={kelasCetakAsas}
-        unit={unit}
+        unit={semuaUnit ? '' : unitAktif}
         onTutup={() => setPratinjauAsas(null)}
       />
     )}
@@ -422,20 +516,51 @@ export function ModulKeuangan({ unit }: { unit: string }) {
   )
 }
 
-function judulPanel(panel: PanelRingkas) {
+function judulPanel(panel: PanelRingkas, data?: RekapKeuangan | null) {
   if (panel === 'piutang') return 'Dana belum masuk'
-  if (panel === 'masuk') return 'Dana masuk hari ini'
-  if (panel === 'menunggak') return 'Siswa menunggak'
+  if (panel === 'masuk') return data?.filterTanggal ? `Penerimaan ${data.filterTanggal}` : 'Total pemasukan harian'
+  if (panel === 'menunggak') return data?.filterTanggal ? `Siswa menunggak per ${data.filterTanggal}` : 'Siswa menunggak'
   if (panel === 'subsidi') return 'Subsidi anak yatim'
-  return 'Siswa lunas'
+  return data?.filterTanggal ? `Siswa lunas per ${data.filterTanggal}` : 'Siswa lunas'
 }
 
 function keteranganPanel(panel: PanelRingkas, data: RekapKeuangan) {
-  if (panel === 'piutang') return `${rupiah(data.piutang)} · tagihan terbuka ${data.sekolah}`
-  if (panel === 'masuk') return `${rupiah(data.penerimaanHariIni)} · laporan bank AMPSS`
-  if (panel === 'menunggak') return `${data.siswaMenunggak} siswa · ${data.diLuarRombel} di luar rombel ${data.tapel}`
+  const posisi = data.filterTanggal ? `posisi per akhir ${data.filterTanggal}` : ''
+  if (panel === 'piutang') return `${rupiah(Math.max(0, data.piutang))} · ${posisi || `tagihan terbuka ${data.sekolah}`}`
+  if (panel === 'masuk') {
+    return data.filterTanggal
+      ? `${rupiah(Math.max(0, data.penerimaanHariIni))} · ${data.siswaPelunasanPadaTanggal ?? 0} siswa · hanya ${data.filterTanggal}`
+      : `${rupiah(data.penerimaanHariIni)} · laporan bank AMPSS`
+  }
+  if (panel === 'menunggak') {
+    return data.filterTanggal
+      ? `${data.siswaMenunggak} siswa · ${posisi}`
+      : `${data.siswaMenunggak} siswa · ${data.diLuarRombel} di luar rombel ${data.tapel}`
+  }
   if (panel === 'subsidi') return `${data.subsidiYatim?.siswa || 0} siswa · ${rupiah(data.subsidiYatim?.nominal || 0)} ditanggung yayasan`
-  return `${data.siswaLunas} dari ${data.siswaAktif} siswa rombel aktif`
+  return data.filterTanggal
+    ? `${data.siswaLunas} siswa · ${posisi}`
+    : `${data.siswaLunas} dari ${data.siswaAktif} siswa rombel aktif`
+}
+
+function DaftarPelunasanHari({ siswa, data }: { siswa: RekapKeuangan['siswa']; data: RekapKeuangan }) {
+  const daftar = siswa.filter((baris) => siswaLunasPadaFilter(data, baris))
+  if (daftar.length === 0) {
+    return <p className="text-sm text-slate-600">Tidak ada siswa yang melakukan pelunasan pada tanggal ini.</p>
+  }
+  return (
+    <div>
+      <p className="mb-2 text-xs font-extrabold uppercase text-slate-600">Siswa pelunasan pada tanggal ini</p>
+      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        {daftar.map((baris) => (
+          <li key={`${baris.unit || ''}-${baris.nis}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+            <span className="font-bold text-slate-900">{baris.nama}</span>
+            <span className="text-slate-500">NIS {baris.nis} · {baris.kelas}{baris.unit ? ` · ${baris.unit}` : ''}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 function DaftarSiswa({
@@ -464,7 +589,7 @@ function DaftarSiswa({
   onCari: (nilai: string) => void
   onKelas: (nilai: string) => void
   onHalaman: (arah: number) => void
-  onRincian: (nis: string) => void
+  onRincian: (nis: string, unit?: string) => void
   onCetak?: (siswa: SiswaTunggakan) => void
   labelYatim?: string
   aksiSyaratAsas?: ReactNode
@@ -513,13 +638,17 @@ function DaftarSiswa({
                 <td colSpan={6} className="p-4 text-center text-slate-400">Tidak ada siswa pada saringan ini.</td>
               </tr>
             ) : tampil.map((baris) => (
-              <tr key={baris.nis}>
+              <tr key={`${baris.unit || ''}-${baris.nis}`}>
                 <td className="border-b p-2">
-                  <button type="button" onClick={() => onRincian(baris.nis)} className="inline-flex flex-wrap items-center gap-1.5 text-left font-bold text-emerald-950 underline-offset-2 hover:underline">
+                  <button type="button" onClick={() => onRincian(baris.nis, baris.unit)} className="inline-flex flex-wrap items-center gap-1.5 text-left font-bold text-emerald-950 underline-offset-2 hover:underline">
                     {baris.nama}
                     {baris.yatim ? <LencanaYatim label={labelYatim} /> : null}
                   </button>
-                  <p className="text-[11px] text-slate-500">NIS {baris.nis}{baris.aktif ? '' : ' · di luar rombel aktif'}</p>
+                  <p className="text-[11px] text-slate-500">
+                    NIS {baris.nis}
+                    {baris.unit ? ` · ${baris.unit}` : ''}
+                    {baris.aktif ? '' : ' · di luar rombel aktif'}
+                  </p>
                 </td>
                 <td className="border-b p-2">{baris.kelas}</td>
                 <td className="border-b p-2 text-end">{baris.jumlahTagihan}</td>
@@ -550,7 +679,7 @@ function DaftarSiswa({
                         <Printer className="size-3" /> Cetak Surat
                       </button>
                     )}
-                    <button type="button" onClick={() => onRincian(baris.nis)} className="rounded-lg bg-[#143d32] px-3 py-1.5 text-[11px] font-bold text-white">
+                    <button type="button" onClick={() => onRincian(baris.nis, baris.unit)} className="rounded-lg bg-[#143d32] px-3 py-1.5 text-[11px] font-bold text-white">
                       Rincian
                     </button>
                   </div>
