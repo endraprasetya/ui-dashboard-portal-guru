@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Printer } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Printer, Save } from 'lucide-react'
 import { TombolKembaliCetak } from '@/components/tombol-kembali-cetak'
 import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
 import {
   denganPenandatanganSesi,
+  BATAS_SURAH_LAYOUT_PADAT,
   fetchCetakRaporTahfidz,
   tempatTanggalPengesahanRaporHq,
   type DataCetakRaporTahfidz,
@@ -13,10 +15,10 @@ import {
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
-import { formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
+import { formatAngkaRapor, simpanCatatanNarasiRaporHq } from '@/lib/rapor-tahfidz-nilai'
+import { bolehEditCatatanRaporHq, muatHakPemeriksaHq } from '@/lib/pemeriksa-hq'
 
-/** Ambang jumlah surah: ≤ lega; > padat (muat 1 halaman). */
-export const BATAS_SURAH_LAYOUT_PADAT = 10
+export { BATAS_SURAH_LAYOUT_PADAT }
 
 function garis(value: string, panjang = 22) {
   const teks = value.trim()
@@ -34,69 +36,109 @@ export function cetakLembarRapor() {
   window.print()
 }
 
+/** Cetak dari modal pratinjau: hanya lembar rapor yang naik ke kertas. */
+export function cetakPratinjauRaporHq() {
+  document.documentElement.classList.add('cetak-hanya-lembar')
+  const pulihkan = () => {
+    document.documentElement.classList.remove('cetak-hanya-lembar')
+    window.removeEventListener('afterprint', pulihkan)
+  }
+  window.addEventListener('afterprint', pulihkan)
+  cetakLembarRapor()
+}
+
 export const GAYA_CETAK_RAPOR_TAHFIDZ = `
-  @page { size: 210mm 330mm; margin: 7mm 9mm; }
-  .lembar-rapor { font-family: "Times New Roman", Times, serif; color: #000; }
+  @page { size: 210mm 330mm; margin: 0; }
+  .lembar-rapor {
+    font-family: "Times New Roman", Times, serif;
+    color: #000;
+    font-size: 12pt;
+    line-height: 1.5;
+  }
   .lembar-rapor table { width: 100%; border-collapse: collapse; }
-  .lembar-rapor .identitas td { padding: 0 3px; vertical-align: middle; line-height: 1.2; }
-  .lembar-rapor .identitas td.nilai-nis { max-width: 11.5rem; font-size: 10pt; word-break: break-word; }
+  .lembar-rapor header h1 { font-size: 14pt; font-weight: 700; line-height: 1.35; margin: 0; }
+  .lembar-rapor header p { font-size: 13pt; font-weight: 700; line-height: 1.35; margin: 0; }
+  .lembar-rapor .identitas { font-size: 12pt; line-height: 1.35; margin-top: 4mm; }
+  .lembar-rapor .identitas td { padding: 1px 3px; vertical-align: middle; }
+  .lembar-rapor .identitas td.nilai-nis { max-width: 11.5rem; word-break: break-word; }
+  .lembar-rapor .tabel-nilai { font-size: 12pt; margin-top: 3mm; }
   .lembar-rapor .tabel-nilai th,
-  .lembar-rapor .tabel-nilai td { border: 1px solid #000; padding: 1px 3px; vertical-align: middle; line-height: 1.15; }
+  .lembar-rapor .tabel-nilai td {
+    border: 1px solid #000;
+    padding: 0 3px;
+    vertical-align: middle;
+    height: 20px;
+    min-height: 20px;
+    box-sizing: border-box;
+    line-height: 1.2;
+  }
   .lembar-rapor .tabel-nilai thead th { background: #d9d9d9; font-weight: 700; text-align: center; }
+  .lembar-rapor .tabel-catatan { font-size: 12pt; line-height: 1.5; }
   .lembar-rapor .tabel-catatan th,
-  .lembar-rapor .tabel-catatan td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; line-height: 1.2; }
+  .lembar-rapor .tabel-catatan td {
+    border: 1px solid #000;
+    padding: 4px 6px;
+    vertical-align: top;
+    line-height: 1.5;
+  }
   .lembar-rapor .tabel-catatan td { white-space: pre-wrap; }
+  .lembar-rapor .ttd-rapor { font-size: 12pt; line-height: 1.35; }
   .banner-biru { background: #1e40af !important; color: #fff !important; font-weight: 700; text-align: center; }
   .kotak-merah { background: #ef4444 !important; color: #fff !important; font-weight: 700; text-align: center; }
   .kotak-hijau { background: #22c55e !important; color: #000 !important; font-weight: 700; text-align: center; font-size: 14pt; }
-  .nama-arab { font-family: var(--font-amiri), "Times New Roman", serif; font-size: 11pt; }
+  .nama-arab { font-family: var(--font-amiri), "Times New Roman", serif; font-size: 12pt; line-height: 1.2; }
   .ttd-rapor td { border: none !important; text-align: center; vertical-align: top; width: 50%; padding: 0 4px; }
-  .ttd-rapor .ruang { height: 14mm; }
-  .blok-tanda-tangan {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .lembar-rapor-lega .tabel-nilai th,
-  .lembar-rapor-lega .tabel-nilai td { padding: 3px 4px; line-height: 1.3; }
-  .lembar-rapor-lega .tabel-catatan th,
-  .lembar-rapor-lega .tabel-catatan td { padding: 5px 6px; line-height: 1.25; min-height: 1.6em; }
-  .lembar-rapor-lega .ttd-rapor .ruang { height: 18mm; }
-  .lembar-rapor-lega .ttd-rapor { margin-top: 4mm; }
-  .lembar-rapor-lega { line-height: 1.28; }
+  .blok-tanda-tangan { break-inside: avoid; page-break-inside: avoid; }
+  .jarak-surah-catatan { margin-top: 6mm !important; }
+  .jarak-catatan-ttd { margin-top: 8mm !important; padding-top: 2mm; }
 
-  .lembar-rapor-padat { font-size: 9pt; line-height: 1.08; }
+  .lembar-rapor-lega { line-height: 1.5; }
+  .lembar-rapor-lega .ttd-rapor .ruang { height: 18mm; }
+
+  .lembar-rapor-padat { font-size: 10pt; line-height: 1.3; }
   .lembar-rapor-padat header h1,
-  .lembar-rapor-padat header p { font-size: 12pt !important; }
-  .lembar-rapor-padat .identitas { font-size: 9pt; }
-  .lembar-rapor-padat .tabel-nilai { font-size: 8pt; }
+  .lembar-rapor-padat header p { font-size: 12pt !important; line-height: 1.25 !important; }
+  .lembar-rapor-padat .identitas { font-size: 10pt; line-height: 1.3; margin-top: 2mm; }
+  .lembar-rapor-padat .tabel-nilai { font-size: 9pt; margin-top: 1.5mm; }
   .lembar-rapor-padat .tabel-nilai th,
-  .lembar-rapor-padat .tabel-nilai td { padding: 0 2px; line-height: 1.05; }
+  .lembar-rapor-padat .tabel-nilai td { height: 20px; min-height: 20px; line-height: 1.15; padding: 0 2px; }
   .lembar-rapor-padat .nama-arab { font-size: 9pt; }
-  .lembar-rapor-padat .tabel-catatan { font-size: 8pt; margin-top: 1mm; }
+  .lembar-rapor-padat .tabel-catatan { font-size: 10pt; line-height: 1.5; }
   .lembar-rapor-padat .tabel-catatan th,
-  .lembar-rapor-padat .tabel-catatan td { padding: 2px 3px; line-height: 1.1; }
+  .lembar-rapor-padat .tabel-catatan td { padding: 3px 4px; line-height: 1.5; }
   .lembar-rapor-padat .kotak-hijau { font-size: 12pt !important; }
-  .lembar-rapor-padat .blok-tanda-tangan { margin-top: 1mm; }
-  .lembar-rapor-padat .ttd-rapor { margin-top: 1mm; font-size: 9pt; }
-  .lembar-rapor-padat .ttd-rapor .ruang { height: 9mm; }
+  .lembar-rapor-padat .ttd-rapor { font-size: 10pt; }
+  .lembar-rapor-padat .ttd-rapor .ruang { height: 12mm; }
+  .lembar-rapor-padat .jarak-surah-catatan { margin-top: 2.5mm !important; }
+  .lembar-rapor-padat .jarak-catatan-ttd { margin-top: 3mm !important; padding-top: 1mm; }
+  .catatan-cetak { display: none; }
+  .catatan-layar { display: block; width: 100%; line-height: 1.5; }
+  .hanya-cetak-rapor { display: none !important; }
 
   @media print {
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    .no-print { display: none !important; }
+    .catatan-layar { display: none !important; }
+    .catatan-cetak { display: block !important; white-space: pre-wrap; line-height: 1.5; }
     .lembar-rapor {
       box-shadow: none !important;
       margin: 0 auto !important;
-      padding: 0 !important;
       min-height: auto !important;
       max-width: none !important;
-      font-size: 9.5pt;
-      line-height: 1.15;
       page-break-after: always;
+      background: #fff !important;
+    }
+    .lembar-rapor-lega {
+      padding: 14mm 16mm !important;
+      font-size: 12pt !important;
+      line-height: 1.5 !important;
+    }
+    .lembar-rapor-padat {
+      padding: 8mm 10mm !important;
+      font-size: 10pt !important;
+      line-height: 1.3 !important;
     }
     .lembar-rapor:last-child { page-break-after: auto; }
-    .lembar-rapor-lega { font-size: 10pt !important; line-height: 1.28 !important; }
-    .lembar-rapor-padat { font-size: 9pt !important; line-height: 1.08 !important; }
-    .lembar-rapor header h1,
-    .lembar-rapor header p { font-size: 12pt; line-height: 1.15; margin: 0; }
     .blok-tanda-tangan,
     .ttd-rapor,
     .ttd-rapor tr,
@@ -105,6 +147,21 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
       page-break-inside: avoid;
     }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html.cetak-hanya-lembar body > :not(.hanya-cetak-rapor) { display: none !important; }
+    html.cetak-hanya-lembar .hanya-cetak-rapor {
+      display: block !important;
+      position: absolute !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 210mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+    }
+    html.cetak-hanya-lembar .hanya-cetak-rapor .lembar-rapor {
+      position: relative !important;
+      page-break-after: auto !important;
+    }
   }
 `
 
@@ -147,7 +204,7 @@ export function CetakRaporTahfidzHalaman({ idSiswa, asesmen }: { idSiswa: string
           />
           <button
             type="button"
-            onClick={cetakLembarRapor}
+            onClick={cetakPratinjauRaporHq}
             disabled={status !== 'siap'}
             className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
           >
@@ -167,12 +224,151 @@ export function CetakRaporTahfidzHalaman({ idSiswa, asesmen }: { idSiswa: string
         </div>
       )}
 
-      {status === 'siap' && data && <LembarRaporTahfidz data={data} />}
+      {status === 'siap' && data && <LembarRaporTahfidzTersunting data={data} onTersimpan={setData} cetakDariModal />}
     </div>
   )
 }
 
-export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
+type BidangCatatanRapor = 'capaianKompetensi' | 'capaianTarget' | 'motivasi'
+
+export type SuntingCatatanRaporHq = {
+  nilai: Record<BidangCatatanRapor, string>
+  onUbah: (bidang: BidangCatatanRapor, nilai: string) => void
+}
+
+function bacaSesiRapor() {
+  if (typeof window === 'undefined') return null
+  try {
+    const mentah = window.localStorage.getItem('user_session')
+    return mentah ? (JSON.parse(mentah) as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+export function LembarRaporTahfidzTersunting({
+  data,
+  kelas,
+  onTersimpan,
+  salinanCetak = false,
+  cetakDariModal = false,
+}: {
+  data: DataCetakRaporTahfidz
+  kelas?: Array<string | null | undefined>
+  onTersimpan?: (berikutnya: DataCetakRaporTahfidz) => void
+  /** Salinan tersembunyi yang naik ke kertas saat cetak dari modal. */
+  salinanCetak?: boolean
+  cetakDariModal?: boolean
+}) {
+  const [catatan, setCatatan] = useState({
+    capaianKompetensi: data.capaianKompetensi,
+    capaianTarget: data.capaianTarget,
+    motivasi: data.motivasi,
+  })
+  const [boleh, setBoleh] = useState(false)
+  const [menyimpan, setMenyimpan] = useState(false)
+  const [pesan, setPesan] = useState('')
+  const [galat, setGalat] = useState('')
+  const [portalSiap, setPortalSiap] = useState(false)
+
+  useEffect(() => {
+    setCatatan({
+      capaianKompetensi: data.capaianKompetensi,
+      capaianTarget: data.capaianTarget,
+      motivasi: data.motivasi,
+    })
+  }, [data.siswa.idSiswa, data.asesmen, data.tahunAjaran, data.semester, data.capaianKompetensi, data.capaianTarget, data.motivasi])
+
+  useEffect(() => {
+    setPortalSiap(true)
+  }, [])
+
+  const kelasGabung = [data.siswa.kelas, data.siswa.kelasTampil, ...(kelas || [])].join('|')
+
+  useEffect(() => {
+    if (salinanCetak) return
+    let batal = false
+    const sesi = bacaSesiRapor() as Parameters<typeof bolehEditCatatanRaporHq>[0]
+    const kelasCek = kelasGabung.split('|')
+    muatHakPemeriksaHq(sesi).then((hasil) => {
+      if (batal) return
+      const dariTabel = (hasil.baris
+        ? {
+            ...sesi,
+            ...hasil.baris,
+            role: hasil.baris.role || sesi?.role,
+            nama_lengkap: hasil.baris.nama_lengkap || sesi?.nama_lengkap,
+          }
+        : sesi) as Parameters<typeof bolehEditCatatanRaporHq>[0]
+      setBoleh(bolehEditCatatanRaporHq(sesi, kelasCek) || bolehEditCatatanRaporHq(dariTabel, kelasCek))
+    })
+    return () => {
+      batal = true
+    }
+  }, [kelasGabung, salinanCetak])
+
+  const ubah = (bidang: BidangCatatanRapor, nilai: string) => {
+    setPesan('')
+    setGalat('')
+    setCatatan((sekarang) => ({ ...sekarang, [bidang]: nilai }))
+  }
+
+  const simpan = async () => {
+    setMenyimpan(true)
+    setPesan('')
+    setGalat('')
+    const hasil = await simpanCatatanNarasiRaporHq({
+      idSiswa: data.siswa.idSiswa,
+      jenisAsesmen: data.asesmen,
+      tahunAjaran: data.tahunAjaran,
+      semester: data.semester,
+      ...catatan,
+    })
+    setMenyimpan(false)
+    if (hasil.error) {
+      setGalat(hasil.error)
+      return
+    }
+    const berikutnya = { ...data, ...catatan }
+    onTersimpan?.(berikutnya)
+    setPesan('Catatan rapor tersimpan. Pratinjau dan cetak sudah memakai teks ini.')
+  }
+
+  const lembar = <LembarRaporTahfidz data={{ ...data, ...catatan }} sunting={boleh && !salinanCetak ? { nilai: catatan, onUbah: ubah } : undefined} />
+
+  return (
+    <>
+      {boleh && !salinanCetak ? (
+        <div className="no-print mx-auto mb-3 flex max-w-[210mm] flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="text-xs font-semibold text-amber-950">
+            Tiga kolom catatan di lembar rapor bisa diubah langsung, lalu disimpan ke data rapor HQ.
+          </p>
+          <button
+            type="button"
+            onClick={() => void simpan()}
+            disabled={menyimpan}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#143d32] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+          >
+            <Save className="size-3.5" /> {menyimpan ? 'Menyimpan...' : 'Simpan Catatan'}
+          </button>
+          {pesan ? <p className="w-full text-xs font-semibold text-emerald-800">{pesan}</p> : null}
+          {galat ? <p className="w-full text-xs font-semibold text-red-700">{galat}</p> : null}
+        </div>
+      ) : null}
+      {lembar}
+      {!cetakDariModal || salinanCetak || !portalSiap || typeof document === 'undefined'
+        ? null
+        : createPortal(
+            <div className="hanya-cetak-rapor" aria-hidden="true">
+              <LembarRaporTahfidz data={{ ...data, ...catatan }} />
+            </div>,
+            document.body,
+          )}
+    </>
+  )
+}
+
+export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahfidz; sunting?: SuntingCatatanRaporHq }) {
   const { siswa } = data
   const surahCount = data.detail.length
   const modePadat = surahCount > BATAS_SURAH_LAYOUT_PADAT
@@ -189,16 +385,17 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
 
   return (
     <article
-      className={`lembar-rapor ${kelasLembar} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[10.5pt] leading-snug shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
+      className={`lembar-rapor ${kelasLembar} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-normal shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
+      style={{ fontFamily: '"Times New Roman", Times, serif' }}
     >
       <header className="text-center">
-        <h1 className="text-[14pt] font-bold tracking-wide">RAPOR TAHFIZHUL QUR&apos;AN</h1>
-        <p className="text-[14pt] font-bold">{data.judulAsesmen}</p>
-        <p className="text-[14pt] font-bold">{namaSekolah}</p>
-        <p className="text-[14pt] font-bold">{data.judulTahunAjaran}</p>
+        <h1 className="font-bold tracking-wide">RAPOR TAHFIZHUL QUR&apos;AN</h1>
+        <p className="font-bold">{data.judulAsesmen}</p>
+        <p className="font-bold">{namaSekolah}</p>
+        <p className="font-bold">{data.judulTahunAjaran}</p>
       </header>
 
-      <table className="identitas mt-2 text-[10.5pt]">
+      <table className="identitas">
         <tbody>
           <tr>
             <td className="w-[70px]">Nama</td>
@@ -215,7 +412,7 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
         </tbody>
       </table>
 
-      <table className="tabel-nilai mt-2 text-[9.5pt]">
+      <table className="tabel-nilai">
         <thead>
           <tr>
             <th rowSpan={2} className="w-10">
@@ -294,25 +491,40 @@ export function LembarRaporTahfidz({ data }: { data: DataCetakRaporTahfidz }) {
         </tbody>
       </table>
 
-      <table className="tabel-catatan mt-2 text-[9.5pt]">
+      <table className="tabel-catatan jarak-surah-catatan">
         <tbody>
-          <tr>
-            <th className="w-[210px] bg-[#d9d9d9] text-left font-normal">Catatan Kompetensi HQ :</th>
-            <td>{data.capaianKompetensi || '-'}</td>
-          </tr>
-          <tr>
-            <th className="text-left font-normal">Capaian Target Hafalan :</th>
-            <td>{data.capaianTarget || '-'}</td>
-          </tr>
-          <tr>
-            <th className="text-left font-normal">Motivasi :</th>
-            <td>{data.motivasi || '-'}</td>
-          </tr>
+          {(
+            [
+              ['capaianKompetensi', 'Catatan Kompetensi HQ :', data.capaianKompetensi],
+              ['capaianTarget', 'Capaian Target Hafalan :', data.capaianTarget],
+              ['motivasi', 'Motivasi :', data.motivasi],
+            ] as const
+          ).map(([bidang, label, isi]) => (
+            <tr key={bidang}>
+              <th className={`${bidang === 'capaianKompetensi' ? 'w-[210px] ' : ''}bg-[#d9d9d9] text-left font-normal`}>{label}</th>
+              <td>
+                {sunting ? (
+                  <>
+                    <textarea
+                      className="catatan-layar no-print min-h-[2.6rem] w-full resize-y border-0 bg-transparent p-0 font-[inherit] text-[inherit] leading-[1.5] outline-none focus:bg-amber-50"
+                      rows={2}
+                      value={sunting.nilai[bidang]}
+                      aria-label={label.replace(/\s*:$/, '')}
+                      onChange={(event) => sunting.onUbah(bidang, event.target.value)}
+                    />
+                    <span className="catatan-cetak">{sunting.nilai[bidang].trim() || '-'}</span>
+                  </>
+                ) : (
+                  isi || '-'
+                )}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
-      <div className="blok-tanda-tangan">
-      <table className="ttd-rapor mt-3 text-[10pt]">
+      <div className="blok-tanda-tangan jarak-catatan-ttd">
+      <table className="ttd-rapor">
         <tbody>
           <tr>
             <td>Mengetahui,</td>

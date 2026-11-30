@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Printer, X } from 'lucide-react'
-import { cetakLembarRapor, GAYA_CETAK_RAPOR_TAHFIDZ, LembarRaporTahfidz } from '@/components/cetak-rapor-tahfidz'
+import { cetakPratinjauRaporHq, GAYA_CETAK_RAPOR_TAHFIDZ, LembarRaporTahfidzTersunting } from '@/components/cetak-rapor-tahfidz'
 import { fetchCetakRaporTahfidz, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
 import { formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
 import { formatWaktuPemeriksaanHq, type KirimRaporHq } from '@/lib/rapor-hq-kirim'
@@ -62,22 +62,7 @@ export function PratinjauRaporHqKepsek({ baris, onTutup }: { baris: KirimRaporHq
 
   return (
     <div className="fixed inset-0 z-[80] overflow-y-auto bg-slate-900/55 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="judul-pratinjau-rapor">
-      <style>{`
-        ${GAYA_CETAK_RAPOR_TAHFIDZ}
-        @media print {
-          body * { visibility: hidden !important; }
-          .lembar-rapor, .lembar-rapor * { visibility: visible !important; }
-          .lembar-rapor {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 15mm 18mm !important;
-            box-shadow: none !important;
-          }
-        }
-      `}</style>
+      <style>{GAYA_CETAK_RAPOR_TAHFIDZ}</style>
       <div className="mx-auto w-full max-w-4xl rounded-2xl bg-slate-100 shadow-xl">
         <div className="no-print flex flex-wrap items-start justify-between gap-3 rounded-t-2xl bg-[#143d32] px-4 py-3 text-white">
           <div>
@@ -89,7 +74,7 @@ export function PratinjauRaporHqKepsek({ baris, onTutup }: { baris: KirimRaporHq
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={cetakLembarRapor}
+              onClick={cetakPratinjauRaporHq}
               disabled={status === 'memuat'}
               className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
             >
@@ -191,7 +176,14 @@ export function PratinjauRaporHqKepsek({ baris, onTutup }: { baris: KirimRaporHq
               Identitas siswa belum ditemukan, sehingga lembar rapor belum dapat dicetak.
             </p>
           ) : null}
-          {data ? <LembarRaporTahfidz data={data} /> : null}
+          {data ? (
+            <LembarRaporTahfidzTersunting
+              data={data}
+              kelas={[baris.kelas]}
+              cetakDariModal
+              onTersimpan={(berikutnya) => setData(berikutnya)}
+            />
+          ) : null}
         </div>
       </div>
     </div>

@@ -116,6 +116,9 @@ function posisiDariSetoran(surahs: Awaited<ReturnType<typeof fetchAllSurah>>, ro
   return posisiDariNama(surahs, nama, ayat)
 }
 
+/** Layout padat/rapat hanya bila jumlah surah dinilai > ambang ini (≤ ambang = margin normal). */
+export const BATAS_SURAH_LAYOUT_PADAT = 20
+
 /** Tanggal pengesahan seragam pada tanda tangan cetak Rapor HQ. Perbarui tiap periode asesmen. */
 export const TANGGAL_PENGESAHAN_RAPOR_HQ = '19 Desember 2026'
 

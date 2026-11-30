@@ -574,6 +574,61 @@ export async function simpanNilaiTargetUjian(payload: {
   return { error: null as string | null }
 }
 
+/** Catatan pemeriksa (Kepsek / Ustadzah Ambar) pada tiga kolom narasi rapor HQ. */
+export async function simpanCatatanNarasiRaporHq(payload: {
+  idSiswa: string
+  jenisAsesmen: string
+  tahunAjaran?: string
+  semester?: string
+  capaianKompetensi: string
+  capaianTarget: string
+  motivasi: string
+}) {
+  const idSiswa = String(payload.idSiswa || '').trim()
+  const jenisAsesmen = String(payload.jenisAsesmen || '').trim()
+  if (!idSiswa || !jenisAsesmen) return { error: 'Siswa atau asesmen belum dipilih.' }
+
+  const periode = periodeAjaranSekarang()
+  const tahunAjaran = String(payload.tahunAjaran || periode.tahunAjaran).trim()
+  const semester = String(payload.semester || periode.semester).trim()
+  const { baris: headerAda, error: galatCari } = await daftarHeaderPeriode(idSiswa, jenisAsesmen, tahunAjaran, semester)
+  if (galatCari) return { error: pesanGalatRapor(galatCari, 'mencari header rapor') }
+
+  const narasi = {
+    capaian_kompetensi: String(payload.capaianKompetensi ?? ''),
+    capaian_target: String(payload.capaianTarget ?? ''),
+    motivasi: String(payload.motivasi ?? ''),
+    updated_at: new Date().toISOString(),
+  }
+  const ids = headerAda.map((row) => String(row.id_ujian_tahfidz || '')).filter(Boolean)
+  if (ids.length > 0) {
+    const { error } = await supabase.from(TABEL_HEADER_RAPOR).update(narasi).in('id_ujian_tahfidz', ids)
+    if (error) return { error: pesanGalatRapor(error, 'menyimpan catatan rapor') }
+    return { error: null as string | null }
+  }
+
+  const dasar = {
+    id_siswa: idSiswa,
+    jenis_asesmen: jenisAsesmen,
+    tahun_ajaran: tahunAjaran,
+    semester,
+    predikat: '',
+    ...narasi,
+  }
+  let hasil = await supabase.from(TABEL_HEADER_RAPOR).insert([{ ...dasar, nilai_akhir: null }]).select('id_ujian_tahfidz')
+  if (hasil.error && /nilai_akhir|null value/i.test(hasil.error.message || '')) {
+    hasil = await supabase.from(TABEL_HEADER_RAPOR).insert([{ ...dasar, nilai_akhir: 0 }]).select('id_ujian_tahfidz')
+  }
+  if (hasil.error || !Array.isArray(hasil.data) || !hasil.data[0]?.id_ujian_tahfidz) {
+    return {
+      error: hasil.error
+        ? pesanGalatRapor(hasil.error, 'membuat header catatan rapor')
+        : `Header catatan tidak terbentuk untuk siswa ${idSiswa}, asesmen ${jenisAsesmen}.`,
+    }
+  }
+  return { error: null as string | null }
+}
+
 function normSurah(nama: string) {
   return String(nama || '')
     .trim()

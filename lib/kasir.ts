@@ -284,6 +284,43 @@ export function labelAkunKas(kode: string) {
   return kode
 }
 
+export function kodeAkunEmpatDigit(kode: string) {
+  return /^\d{4}$/.test(String(kode || '').trim())
+}
+
+/** Pos 4 digit bawaan bila master `tabel_akun` kosong atau belum memuat kategori. */
+export const AKUN_POS_BAWAAN: BarisAkun[] = [
+  { kode_akun: '4101', nama_akun: 'SPP / Syahriah', kategori: 'Penerimaan' },
+  { kode_akun: '4102', nama_akun: 'Katering', kategori: 'Penerimaan' },
+  { kode_akun: '4103', nama_akun: 'PSB / Daftar ulang', kategori: 'Penerimaan' },
+  { kode_akun: '4104', nama_akun: 'Ekstrakurikuler', kategori: 'Penerimaan' },
+  { kode_akun: '4105', nama_akun: 'ASAS / Ujian', kategori: 'Penerimaan' },
+  { kode_akun: '4106', nama_akun: 'Infaq', kategori: 'Penerimaan' },
+  { kode_akun: '4107', nama_akun: 'Penerimaan lain-lain', kategori: 'Penerimaan' },
+  { kode_akun: '5101', nama_akun: 'ATK & perlengkapan', kategori: 'Pengeluaran' },
+  { kode_akun: '5102', nama_akun: 'Utilitas (listrik, air, internet)', kategori: 'Pengeluaran' },
+  { kode_akun: '5103', nama_akun: 'Konsumsi & rapat', kategori: 'Pengeluaran' },
+  { kode_akun: '5104', nama_akun: 'Transport & operasional', kategori: 'Pengeluaran' },
+  { kode_akun: '5105', nama_akun: 'Honor & jasa', kategori: 'Pengeluaran' },
+  { kode_akun: '5106', nama_akun: 'Pemeliharaan', kategori: 'Pengeluaran' },
+  { kode_akun: '5107', nama_akun: 'Pengeluaran lain-lain', kategori: 'Pengeluaran' },
+]
+
+function akunPosCocok(baris: BarisAkun, jenis: JenisTransaksiKas) {
+  const kode = String(baris.kode_akun || '').trim()
+  if (!kodeAkunEmpatDigit(kode)) return false
+  if (KODE_AKUN_KAS.includes(kode as (typeof KODE_AKUN_KAS)[number]) || baris.kategori === 'Kas' || kode.startsWith('3')) return false
+  if (jenis === 'Penerimaan') return baris.kategori === 'Penerimaan' || kode.startsWith('1') || kode.startsWith('4')
+  return baris.kategori === 'Pengeluaran' || kode.startsWith('2') || kode.startsWith('5')
+}
+
+/** Kode pos pemasukan/pengeluaran 4 digit untuk form bendahara dan kasir. */
+export function akunPosUntukJenis(daftar: BarisAkun[], jenis: JenisTransaksiKas) {
+  const dariMaster = daftar.filter((baris) => akunPosCocok(baris, jenis))
+  if (dariMaster.length > 0) return dariMaster
+  return AKUN_POS_BAWAAN.filter((baris) => akunPosCocok(baris, jenis))
+}
+
 export function bersihkanNamaPendapatan(nama: string) {
   return String(nama || '')
     .replace(/^\s*pendapatan\s+/i, '')
@@ -329,6 +366,7 @@ function itemDariBaris(baris: Record<string, unknown>): ItemTransaksiKas[] {
           nominal: Number(det.nominal) || 0,
           kode_tagihan: teks(det.kode_tagihan) || null,
           tapel_tagihan: teks(det.tapel_tagihan) || null,
+          nama_akun: teks(det.nama_akun) || null,
         }
       })
       .filter((item) => item.kode_akun && item.nominal > 0)
@@ -400,10 +438,21 @@ function kelompokkanTransaksi(daftar: Record<string, unknown>[]): TransaksiKas[]
 }
 
 function barisSimpanTransaksi(input: InputTransaksiKas, status: StatusTransaksiKas, divalidasiOleh?: string | null) {
-  const items = input.items.filter((item) => item.kode_akun && item.nominal > 0)
+  const items = input.items
+    .map((item) => ({ ...item, kode_akun: teks(item.kode_akun) }))
+    .filter((item) => item.kode_akun && item.nominal > 0)
   if (items.length === 0) throw new Error('Minimal satu baris kode akun dan nominal harus diisi.')
-  if (!KODE_AKUN_KAS.includes(input.akun_kas_bank as (typeof KODE_AKUN_KAS)[number])) {
-    throw new Error('Akun kas/bank tidak dikenali. Pilih 3101, 3102, atau 3103.')
+  const akunKas = teks(input.akun_kas_bank)
+  if (!kodeAkunEmpatDigit(akunKas) || !KODE_AKUN_KAS.includes(akunKas as (typeof KODE_AKUN_KAS)[number])) {
+    throw new Error('Akun kas/bank harus kode 4 digit: 3101, 3102, atau 3103.')
+  }
+  for (const item of items) {
+    if (!kodeAkunEmpatDigit(item.kode_akun)) {
+      throw new Error(`Kode akun "${item.kode_akun}" harus 4 digit.`)
+    }
+    if (KODE_AKUN_KAS.includes(item.kode_akun as (typeof KODE_AKUN_KAS)[number])) {
+      throw new Error(`Kode ${item.kode_akun} adalah akun kas/bank. Pilih pos pemasukan atau pengeluaran pada rincian.`)
+    }
   }
   const nomorBukti = generateNomorBuktiKas()
   const uraian = input.uraian.trim() || '-'
@@ -411,12 +460,19 @@ function barisSimpanTransaksi(input: InputTransaksiKas, status: StatusTransaksiK
   const nis = teks(input.nis) || angkaIdentitas(input.id_siswa) || ''
   const idSiswa = teks(input.id_siswa) || nis || ''
   const validator = adalahUuid(divalidasiOleh) ? String(divalidasiOleh).trim() : null
+  const rincian = items.map((item) => ({
+    kode_akun: item.kode_akun,
+    nominal: item.nominal,
+    kode_tagihan: item.kode_tagihan || null,
+    tapel_tagihan: item.tapel_tagihan || null,
+    nama_akun: item.nama_akun || null,
+  }))
   const baris = items.map((item, indeks) => {
     const dasar: Record<string, unknown> = {
       nomor_bukti: nomorBukti,
       tanggal_transaksi: input.tanggal,
       kode_akun: item.kode_akun,
-      akun_kas_bank: input.akun_kas_bank,
+      akun_kas_bank: akunKas,
       jenis_transaksi: input.jenis_transaksi,
       nominal: item.nominal,
       id_siswa: nis || idSiswa || null,
@@ -429,6 +485,7 @@ function barisSimpanTransaksi(input: InputTransaksiKas, status: StatusTransaksiK
       dicatat_oleh: input.dicatat_oleh,
       kode_tagihan: item.kode_tagihan || null,
       tapel_tagihan: item.tapel_tagihan || null,
+      rincian,
     }
     if (status === STATUS_DISETUJUI) dasar.divalidasi_oleh = validator
     return dasar
@@ -482,7 +539,8 @@ export async function muatTransaksiKas(status?: StatusTransaksiKas, unit?: strin
     })
     const pesan = error.message || ''
     if (saringUnitDiKueri && /unit/i.test(pesan) && /column|schema cache|does not exist|Could not find/i.test(pesan)) {
-      return []
+      saringUnitDiKueri = false
+      continue
     }
     const bisaDiulang = /column|schema cache|does not exist|404|PGRST|Could not find/i.test(pesan) || error.code === 'PGRST204' || error.code === 'PGRST205'
     if (!bisaDiulang) break

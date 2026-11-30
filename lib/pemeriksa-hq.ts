@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { normalKelas } from '@/lib/qiroah'
+import { adalahKepalaSekolah } from '@/lib/kepala-sekolah'
 import { fetchDaftarSiswa, kanonNamaUnit, type Siswa } from '@/lib/siswa'
 import { muatKirimRaporHq, type KirimRaporHq } from '@/lib/rapor-hq-kirim'
 import { periodeAjaranSekarang } from '@/lib/rapor-tahfidz-nilai'
@@ -65,6 +66,46 @@ export function adalahKelasPutriHq(kelas?: string | null) {
 export function adalahKelasPutraHq(kelas?: string | null) {
   const kunci = normalKelas(kelas || '')
   return /[AB]$/.test(kunci)
+}
+
+/** Putra = paralel A/B, putri = paralel C/D. Menerima kode `4A` maupun label tampilan. */
+export function kelompokKelasHq(kelas?: string | null): 'putra' | 'putri' | '' {
+  const tampil = kelasTampilHq(kelas)
+  const padat = normalKelas(tampil)
+  if (/\d[AB]$/.test(padat)) return 'putra'
+  if (/\d[CD]$/.test(padat)) return 'putri'
+  const huruf = tampil.toUpperCase().match(/([ABCD])\s*$/)?.[1]
+  if (huruf === 'A' || huruf === 'B') return 'putra'
+  if (huruf === 'C' || huruf === 'D') return 'putri'
+  if (adalahKelasPutraHq(kelas)) return 'putra'
+  if (adalahKelasPutriHq(kelas)) return 'putri'
+  return ''
+}
+
+function peranTeks(role: unknown) {
+  return teksRole(role)
+}
+
+/** Kepala Sekolah mengedit catatan putra (A/B). Ustadzah Ambar mengedit catatan putri (C/D). */
+export function bolehEditCatatanRaporHq(
+  user?: {
+    nama_lengkap?: string | null
+    nama?: string | null
+    role?: unknown
+    is_pemeriksa_hq?: unknown
+    target_id?: string | null
+    username?: string | null
+  } | null,
+  kelas?: Array<string | null | undefined> | string | null,
+) {
+  if (!user) return false
+  const daftar = Array.isArray(kelas) ? kelas : [kelas]
+  const kelompok = daftar.map((item) => kelompokKelasHq(item)).find(Boolean) || ''
+  if (!kelompok) return false
+  const peran = peranTeks(user.role)
+  if (kelompok === 'putra' && adalahKepalaSekolah({ role: peran })) return true
+  if (kelompok === 'putri' && adalahPemeriksaHq({ ...user, role: peran })) return true
+  return false
 }
 
 export function kelasTampilHq(kelas?: string | null) {

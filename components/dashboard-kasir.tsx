@@ -9,6 +9,7 @@ import { CariSiswaKasir } from '@/components/cari-siswa-kasir'
 import { StrukKasir, TombolCetakStruk } from '@/components/struk-kasir'
 import {
   akunCocokKodeTagihan,
+  akunPosUntukJenis,
   kanonUnitKeuangan,
   KODE_AKUN_KAS,
   labelAkunKas,
@@ -180,10 +181,7 @@ function FormTransaksiKasir({ user, unit }: { user: AkunSesi; unit: string }) {
     }
   }, [user])
 
-  const akunJenis = useMemo(
-    () => akun.filter((baris) => baris.kategori === jenis),
-    [akun, jenis],
-  )
+  const akunJenis = useMemo(() => akunPosUntukJenis(akun, jenis), [akun, jenis])
   const akunKasMaster = useMemo(() => {
     const dariTabel = akun.filter((baris) => KODE_AKUN_KAS.includes(baris.kode_akun as (typeof KODE_AKUN_KAS)[number]))
     if (dariTabel.length > 0) return dariTabel
@@ -380,7 +378,7 @@ function FormTransaksiKasir({ user, unit }: { user: AkunSesi; unit: string }) {
                 <thead>
                   <tr className="bg-slate-50 text-slate-600">
                     <th className="border-b p-2 w-10">No</th>
-                    <th className="border-b p-2">Kode akun</th>
+                    <th className="border-b p-2">Kode akun (4 digit)</th>
                     <th className="border-b p-2 w-40">Nominal</th>
                     {jenis === 'Penerimaan' && siswaTerpilih && !siswaTerpilih.is_yatim ? <th className="border-b p-2">Tagihan terkait</th> : null}
                     <th className="border-b p-2 w-12" />

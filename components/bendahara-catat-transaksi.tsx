@@ -5,6 +5,7 @@ import { Plus, Save, Trash2, Wallet } from 'lucide-react'
 import type { AkunSesi } from '@/lib/bendahara'
 import {
   KODE_AKUN_KAS,
+  akunPosUntukJenis,
   kanonUnitKeuangan,
   labelAkunKas,
   muatDaftarAkun,
@@ -63,7 +64,7 @@ export function BendaharaCatatTransaksi({
     }
   }, [])
 
-  const akunJenis = useMemo(() => akun.filter((baris) => baris.kategori === jenis), [akun, jenis])
+  const akunJenis = useMemo(() => akunPosUntukJenis(akun, jenis), [akun, jenis])
   const akunKasMaster = useMemo(() => {
     const dariTabel = akun.filter((baris) => KODE_AKUN_KAS.includes(baris.kode_akun as (typeof KODE_AKUN_KAS)[number]))
     if (dariTabel.length > 0) return dariTabel
@@ -125,7 +126,7 @@ export function BendaharaCatatTransaksi({
         uuidPengguna(user),
       )
       setPesan(
-        `Bukti ${nomor} tersimpan dan langsung disetujui (${daftar.length} item, ${rupiahKas(totalNominal)}). Laporan arus kas, LRA, dan neraca sudah ikut diperbarui.`,
+        `Bukti ${nomor} tersimpan dan langsung disetujui (${daftar.length} item, ${rupiahKas(totalNominal)}). Buku kas, arus kas, realisasi anggaran, dan neraca sudah ikut diperbarui.`,
       )
       setItem([barisBaru()])
       setUraian('')
@@ -189,7 +190,7 @@ export function BendaharaCatatTransaksi({
 
         <div className="space-y-2 sm:col-span-2">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-slate-700">Rincian kode akun & nominal</p>
+            <p className="text-xs font-bold text-slate-700">Rincian kode akun 4 digit & nominal</p>
             <button
               type="button"
               onClick={() => setItem((sekarang) => [...sekarang, barisBaru()])}

@@ -1,4 +1,4 @@
-import { tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
+import { BATAS_SURAH_LAYOUT_PADAT, tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
@@ -57,16 +57,17 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   tengah(data.judulTahunAjaran || '-', 39)
 
   pdf.setFont('times', 'normal')
-  pdf.setFontSize(11)
+  pdf.setFontSize(12)
   pdf.text(`Nama : ${siswa.nama || '-'}`, 14, 50)
   pdf.text(`No. Absen : ${siswa.noAbsen || '-'}`, 120, 50)
   pdf.text(`Kelas : ${siswa.kelasTampil || siswa.kelas || '-'}`, 14, 56)
   pdf.text(`NIS/NISN : ${nisNisn}`, 120, 56)
 
   const surahCount = data.detail.length
-  const padat = surahCount > 10
-  const tinggiBarisNilai = padat ? 5.2 : 6.5
-  const fontBaris = padat ? 7 : 8
+  const padat = surahCount > BATAS_SURAH_LAYOUT_PADAT
+  /** ~20px pada skala mm PDF (setara tinggi baris tabel HTML). */
+  const tinggiBarisNilai = 5.3
+  const fontBaris = padat ? 8 : 9
   const kiri = 14
   const kanan = 196
   const col = [12, 16, 52, 28, 22, 16, 16, 14, 16]
@@ -151,9 +152,9 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.rect(kiri + 138, y, 44, 10, 'F')
   pdf.setFontSize(14)
   pdf.text(angka(data.nilaiRapor), kiri + 160, y + 7, { align: 'center' })
-  y += 16
+  y += padat ? 10 : 16
 
-  pdf.setFontSize(10)
+  pdf.setFontSize(12)
   pdf.setFont('times', 'bold')
   pdf.setTextColor(0, 0, 0)
   const catatan = [
@@ -161,8 +162,8 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     ['Capaian Target Hafalan', data.capaianTarget],
     ['Motivasi', data.motivasi],
   ]
-  const tinggiCatatanBaris = padat ? 4.2 : 5
-  const tinggiCatatanMin = padat ? 10 : 12
+  const tinggiCatatanBaris = padat ? 4.5 : 5
+  const tinggiCatatanMin = padat ? 10 : 14
   for (const [judul, isi] of catatan) {
     const barisTeks = bungkus(isi || '-', 78)
     const tinggi = Math.max(tinggiCatatanMin, 6 + barisTeks.length * tinggiCatatanBaris)
@@ -180,9 +181,9 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     pdf.addPage([210, 330], 'portrait')
     y = 18
   }
-  y += 10
+  y += padat ? 6 : 12
   pdf.setFont('times', 'normal')
-  pdf.setFontSize(10)
+  pdf.setFontSize(12)
   const xKiri = 55
   const xKanan = 155
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama) || '........................'

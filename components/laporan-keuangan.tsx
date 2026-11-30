@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Landmark, Wallet } from 'lucide-react'
+import { BookOpen, Landmark, Notebook, Wallet } from 'lucide-react'
 import { TombolFilterUnitKeuangan } from '@/components/tombol-filter-unit-keuangan'
 import { rupiahKas } from '@/lib/kasir'
 import { todayInputValue } from '@/lib/jurnal'
-import { susunLaporanKeuangan, type ArusKas, type NeracaKas, type RealisasiAnggaran } from '@/lib/laporan-kas'
+import { susunLaporanKeuangan, type ArusKas, type BukuKasUmum, type NeracaKas, type RealisasiAnggaran } from '@/lib/laporan-kas'
 
-type TabLaporan = 'arus' | 'realisasi' | 'neraca'
+type TabLaporan = 'bku' | 'arus' | 'realisasi' | 'neraca'
 
 export function LaporanKeuangan({
   unit = '',
@@ -20,10 +20,11 @@ export function LaporanKeuangan({
   segar?: number
   bolehPilihUnit?: boolean
 }) {
-  const [tab, setTab] = useState<TabLaporan>('arus')
+  const [tab, setTab] = useState<TabLaporan>('bku')
   const [periode, setPeriode] = useState(todayInputValue().slice(0, 7))
   const [memuat, setMemuat] = useState(true)
   const [galat, setGalat] = useState('')
+  const [bukuKas, setBukuKas] = useState<BukuKasUmum | null>(null)
   const [arus, setArus] = useState<ArusKas | null>(null)
   const [realisasi, setRealisasi] = useState<RealisasiAnggaran | null>(null)
   const [neraca, setNeraca] = useState<NeracaKas | null>(null)
@@ -45,6 +46,7 @@ export function LaporanKeuangan({
     susunLaporanKeuangan(unitAktif, periode)
       .then((hasil) => {
         if (batal) return
+        setBukuKas(hasil.bukuKas)
         setArus(hasil.arus)
         setRealisasi(hasil.realisasi)
         setNeraca(hasil.neraca)
@@ -69,7 +71,7 @@ export function LaporanKeuangan({
       onClick={() => setTab(id)}
       className={`inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold ${tab === id ? 'bg-emerald-700 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}
     >
-      {id === 'arus' ? <Wallet className="size-3.5" /> : id === 'realisasi' ? <BookOpen className="size-3.5" /> : <Landmark className="size-3.5" />}
+      {id === 'bku' ? <Notebook className="size-3.5" /> : id === 'arus' ? <Wallet className="size-3.5" /> : id === 'realisasi' ? <BookOpen className="size-3.5" /> : <Landmark className="size-3.5" />}
       {label}
     </button>
   )
@@ -101,6 +103,7 @@ export function LaporanKeuangan({
         </label>
       </div>
       <div className="flex flex-wrap gap-2">
+        {tombol('bku', 'Buku Kas Umum')}
         {tombol('arus', 'Arus kas')}
         {tombol('realisasi', 'Realisasi anggaran')}
         {tombol('neraca', 'Neraca')}
@@ -109,14 +112,75 @@ export function LaporanKeuangan({
       {galat ? <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{galat}</p> : null}
       {!memuat && !galat && tanpaTransaksi ? (
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          Belum ada transaksi tervalidasi untuk unit <strong>{arus?.unit || unitAktif}</strong> pada periode ini. Nilai
-          arus kas, realisasi, dan neraca ditampilkan sebagai Rp0.
+          Belum ada transaksi tervalidasi untuk unit <strong>{bukuKas?.unit || arus?.unit || unitAktif}</strong> pada
+          periode ini. Buku kas, arus kas, realisasi, dan neraca tetap tampil dengan nilai Rp0.
         </p>
       ) : null}
+      {!memuat && !galat && tab === 'bku' && bukuKas ? <TabelBukuKas data={bukuKas} /> : null}
       {!memuat && !galat && tab === 'arus' && arus ? <TabelArus data={arus} /> : null}
       {!memuat && !galat && tab === 'realisasi' && realisasi ? <TabelRealisasi data={realisasi} /> : null}
       {!memuat && !galat && tab === 'neraca' && neraca ? <TabelNeraca data={neraca} /> : null}
     </section>
+  )
+}
+
+function formatTanggalBku(iso: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—'
+  const [tahun, bulan, hari] = iso.split('-')
+  return `${hari}/${bulan}/${tahun}`
+}
+
+function TabelBukuKas({ data }: { data: BukuKasUmum }) {
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-2 text-[11px] text-slate-500">
+        {data.unit} · {data.periode} · saldo berjalan dari transaksi yang sudah disetujui
+      </p>
+      <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+        <thead>
+          <tr className="bg-slate-50 text-slate-600">
+            <th className="border-b p-2">Tanggal</th>
+            <th className="border-b p-2">Uraian</th>
+            <th className="border-b p-2">Kode akun</th>
+            <th className="border-b p-2 text-end">Kas masuk</th>
+            <th className="border-b p-2 text-end">Kas keluar</th>
+            <th className="border-b p-2 text-end">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border-b p-2 text-slate-500" colSpan={5}>
+              Saldo awal
+            </td>
+            <td className="border-b p-2 text-end font-bold">{rupiahKas(data.saldoAwal)}</td>
+          </tr>
+          {data.baris.length === 0 ? (
+            <tr>
+              <td className="border-b p-3 text-slate-500" colSpan={6}>
+                Belum ada mutasi buku kas untuk unit {data.unit} pada periode ini.
+              </td>
+            </tr>
+          ) : (
+            data.baris.map((item, indeks) => (
+              <tr key={`${item.tanggal}-${item.kode_akun}-${indeks}`}>
+                <td className="border-b p-2 whitespace-nowrap">{formatTanggalBku(item.tanggal)}</td>
+                <td className="border-b p-2">{item.uraian || '—'}</td>
+                <td className="border-b p-2 font-semibold">{item.kode_akun || '—'}</td>
+                <td className="border-b p-2 text-end">{rupiahKas(item.kas_masuk)}</td>
+                <td className="border-b p-2 text-end">{rupiahKas(item.kas_keluar)}</td>
+                <td className="border-b p-2 text-end font-bold">{rupiahKas(item.saldo)}</td>
+              </tr>
+            ))
+          )}
+          <tr>
+            <td className="p-2 font-black" colSpan={5}>
+              Saldo akhir
+            </td>
+            <td className="p-2 text-end font-black">{rupiahKas(data.saldoAkhir)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   )
 }
 

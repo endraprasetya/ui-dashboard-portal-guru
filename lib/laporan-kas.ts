@@ -45,6 +45,23 @@ export type NeracaKas = {
   totalAset: number
 }
 
+export type BarisBukuKas = {
+  tanggal: string
+  uraian: string
+  kode_akun: string
+  kas_masuk: number
+  kas_keluar: number
+  saldo: number
+}
+
+export type BukuKasUmum = {
+  unit: string
+  periode: string
+  saldoAwal: number
+  baris: BarisBukuKas[]
+  saldoAkhir: number
+}
+
 function namaBulan(periode: string) {
   if (!/^\d{4}-\d{2}$/.test(periode)) return periode
   const [tahun, bulan] = periode.split('-')
@@ -80,6 +97,71 @@ async function muatAnggaran(unit: string, tahun: string) {
     peta.set(String(row.kode_akun || ''), Number(row.nominal) || 0)
   }
   return peta
+}
+
+function tanggalTransaksi(item: TransaksiKas) {
+  const tanggal = String(item.tanggal || '').slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) return tanggal
+  const dibuat = String(item.created_at || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(dibuat) ? dibuat : ''
+}
+
+function uraianTransaksi(item: TransaksiKas) {
+  const uraian = String(item.uraian || '').trim()
+  if (uraian && uraian !== '-') return uraian
+  if (item.nama_siswa) return `${item.jenis_transaksi} ananda ${item.nama_siswa}`
+  return item.nomor_bukti || item.jenis_transaksi
+}
+
+/** Buku kas umum: mutasi kas masuk/keluar per kode pos, dengan saldo berjalan. */
+export function susunBukuKas(transaksi: TransaksiKas[], periode: string, unit: string): BukuKasUmum {
+  const urut = [...transaksi].sort((a, b) => {
+    const tanggal = (tanggalTransaksi(a) || '9999-99-99').localeCompare(tanggalTransaksi(b) || '9999-99-99')
+    if (tanggal !== 0) return tanggal
+    return String(a.nomor_bukti || '').localeCompare(String(b.nomor_bukti || ''))
+  })
+  let saldo = 0
+  const semua: BarisBukuKas[] = []
+  for (const bukti of urut) {
+    const sumber = bukti.items.length > 0 ? bukti.items : [{ kode_akun: bukti.kode_akun, nominal: bukti.nominal }]
+    const tanggal = tanggalTransaksi(bukti)
+    for (const item of sumber) {
+      const kode = String(item.kode_akun || bukti.kode_akun || '').trim()
+      const nominal = Number(item.nominal) || 0
+      if (!kode || nominal <= 0) continue
+      const masuk = bukti.jenis_transaksi === 'Penerimaan' ? nominal : 0
+      const keluar = bukti.jenis_transaksi === 'Pengeluaran' ? nominal : 0
+      saldo += masuk - keluar
+      semua.push({
+        tanggal,
+        uraian: uraianTransaksi(bukti),
+        kode_akun: kode,
+        kas_masuk: masuk,
+        kas_keluar: keluar,
+        saldo,
+      })
+    }
+  }
+  const awalPeriode = periode ? `${periode}-01` : ''
+  const sebelum = awalPeriode ? semua.filter((baris) => baris.tanggal && baris.tanggal < awalPeriode) : []
+  const tampil = semua.filter((baris) => {
+    if (!periode) return true
+    if (!baris.tanggal) return true
+    return baris.tanggal.startsWith(periode)
+  })
+  const saldoAwal = sebelum.length > 0 ? sebelum[sebelum.length - 1].saldo : 0
+  let berjalan = saldoAwal
+  const baris = tampil.map((item) => {
+    berjalan += item.kas_masuk - item.kas_keluar
+    return { ...item, saldo: berjalan }
+  })
+  return {
+    unit,
+    periode: namaBulan(periode) || 'Semua periode',
+    saldoAwal,
+    baris,
+    saldoAkhir: berjalan,
+  }
 }
 
 function labelUnitLaporan(unitMentah?: string, unitKanon?: string) {
@@ -125,13 +207,17 @@ export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
     }
     if (jenis === 'masuk') ada.masuk += nominal
     else ada.keluar += nominal
-    ada.realisasi = ada.masuk || ada.keluar
+    ada.realisasi = ada.masuk + ada.keluar
     pos.set(kode, ada)
   }
   for (const bukti of aktif) {
-    for (const item of bukti.items.length ? bukti.items : [{ kode_akun: bukti.kode_akun, nominal: bukti.nominal }]) {
-      if (bukti.jenis_transaksi === 'Penerimaan') tambah(item.kode_akun, 'masuk', item.nominal)
-      else tambah(item.kode_akun, 'keluar', item.nominal)
+    const sumber = bukti.items.length ? bukti.items : [{ kode_akun: bukti.kode_akun, nominal: bukti.nominal }]
+    for (const item of sumber) {
+      const kode = String(item.kode_akun || '').trim()
+      const nominal = Number(item.nominal) || 0
+      if (!kode || nominal <= 0) continue
+      if (bukti.jenis_transaksi === 'Penerimaan') tambah(kode, 'masuk', nominal)
+      else tambah(kode, 'keluar', nominal)
     }
   }
 
@@ -164,5 +250,6 @@ export async function susunLaporanKeuangan(unitMentah?: string, periode = '') {
     aset: kas.map((item) => ({ kode: item.kode, nama: item.nama, saldo: item.neto })),
     totalAset: kas.reduce((jumlah, item) => jumlah + item.neto, 0),
   }
-  return { arus, realisasi, neraca, transaksi: aktif as TransaksiKas[] }
+  const bukuKas = susunBukuKas(transaksi, periode, labelUnit)
+  return { arus, realisasi, neraca, bukuKas, transaksi: aktif as TransaksiKas[] }
 }
