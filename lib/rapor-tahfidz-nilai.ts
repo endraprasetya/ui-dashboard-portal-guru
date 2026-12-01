@@ -72,6 +72,12 @@ function angka(value: unknown): number | '' {
   return Number.isFinite(n) ? n : ''
 }
 
+/** Termasuk 0; hanya kosong/null/non-angka yang dianggap belum diisi. */
+export function nilaiTargetKosong(value: number | '' | null | undefined): boolean {
+  if (value === '' || value == null) return true
+  return !Number.isFinite(Number(value))
+}
+
 export function periodeAjaranSekarang(tanggal = new Date()) {
   const bulan = tanggal.getMonth() + 1
   const tahun = tanggal.getFullYear()
@@ -185,7 +191,7 @@ export function tulisCadanganNilaiTarget(idSiswa: string, asesmen: string, nilai
   window.localStorage.setItem(kunci, JSON.stringify({ nilaiTarget: Number(nilai), capaianTarget: String(capaianTarget || '') }))
 }
 
-/** Kolom Supabase dulu, lalu cadangan localStorage, lalu angka di teks capaian. Teks guru di basis tidak ditimpa cadangan. */
+/** Angka yang tersimpan (termasuk 0). Teks capaian tidak dipakai agar angka 90 di narasi tidak menimpa isian. */
 export function pulihkanNilaiTarget(opsi: {
   dariBasis: number | '' | null | undefined
   capaianBasis: string
@@ -200,8 +206,6 @@ export function pulihkanNilaiTarget(opsi: {
   if (opsi.cadangan && Number.isFinite(opsi.cadangan.nilaiTarget)) {
     return { nilaiTarget: opsi.cadangan.nilaiTarget, capaianTarget }
   }
-  const dariTeks = parseNilaiTargetDariTeks(capaianBasis)
-  if (dariTeks != null) return { nilaiTarget: dariTeks, capaianTarget: capaianBasis }
   return { nilaiTarget: '' as number | '', capaianTarget }
 }
 
@@ -246,6 +250,47 @@ export function formatAngkaRapor(nilai: number | null | undefined) {
   const n = Number(nilai)
   if (n <= 0) return '-'
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10)
+}
+
+/** Nilai target yang diketik user, termasuk 0. Kosong tetap tanda hubung. */
+export function formatNilaiTarget(nilai: number | null | undefined) {
+  if (nilai == null || !Number.isFinite(Number(nilai))) return '-'
+  const n = Number(nilai)
+  if (n < 0) return '-'
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10)
+}
+
+const PENANDA_NILAI_TARGET = /\{\{nilai_target:(-?\d+(?:\.\d+)?)\}\}/
+const FRASE_NILAI_TARGET = /nilai\s*target\s+yang\s+didapat\s+(\d+(?:[.,]\d+)?)\s*poin/i
+
+/** Narasi yang ditampilkan ke user, tanpa penanda teknis angka target. */
+export function tampilkanCapaianTarget(capaian: unknown) {
+  return String(capaian ?? '')
+    .replace(/\s*\{\{nilai_target:[^}]+\}\}\s*/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * Angka target yang benar-benar tersimpan.
+ * Prioritas: penanda `{{nilai_target:N}}`, lalu kalimat baku "nilai target yang didapat N poin".
+ * Tidak memindai angka lain (misalnya 90 pada rentang predikat).
+ */
+export function bacaNilaiTargetTersemat(capaian: unknown): number | '' {
+  const teks = String(capaian ?? '')
+  const penanda = teks.match(PENANDA_NILAI_TARGET)
+  const mentah = penanda?.[1] || teks.match(FRASE_NILAI_TARGET)?.[1]
+  if (!mentah) return ''
+  const n = Number(String(mentah).replace(',', '.'))
+  return Number.isFinite(n) ? n : ''
+}
+
+/** Sisipkan angka target ke narasi yang sudah ada, agar tetap terbaca walau kolom `nilai_target` belum ada. */
+export function sematkanNilaiTargetDiNarasi(capaian: unknown, nilai: number | null) {
+  const bersih = tampilkanCapaianTarget(capaian)
+  if (nilai == null || !Number.isFinite(nilai)) return bersih
+  return bersih ? `${bersih}\n{{nilai_target:${nilai}}}` : `{{nilai_target:${nilai}}}`
 }
 
 export function barisKosong(materi: MateriNilaiUjian): NilaiSurahUjian {
@@ -302,6 +347,17 @@ function urutHeaderTerbaru<T extends { updated_at?: string | null; nilai_akhir?:
   })
 }
 
+/** Ambil nilai target tersimpan terbaru dari satu atau banyak baris header (duplikat periode). */
+export function gabungNilaiTargetHeader(
+  baris: Array<{ nilai_target?: unknown; updated_at?: string | null }>,
+): number | '' {
+  for (const row of urutHeaderTerbaru(baris)) {
+    const n = angka(row.nilai_target)
+    if (n !== '') return n
+  }
+  return ''
+}
+
 /** Semua header periode ini. Kunci: id_siswa + jenis_asesmen + tahun_ajaran + semester. Boleh 0 atau banyak baris. */
 async function daftarHeaderPeriode(idSiswa: string, jenisAsesmen: string, tahunAjaran: string, semester: string) {
   const minta = (kolom: string) =>
@@ -316,7 +372,7 @@ async function daftarHeaderPeriode(idSiswa: string, jenisAsesmen: string, tahunA
   let hasil = await minta(KOLOM_HEADER_LENGKAP)
   if (hasil.error && /nilai_target/i.test(hasil.error.message || '')) hasil = await minta(KOLOM_HEADER_DASAR)
   if (hasil.error) return { baris: [] as BarisHeaderRapor[], error: hasil.error }
-  return { baris: urutHeaderTerbaru((hasil.data || []) as BarisHeaderRapor[]), error: null }
+  return { baris: urutHeaderTerbaru((hasil.data || []) as unknown as BarisHeaderRapor[]), error: null }
 }
 
 async function rapikanHeaderGanda(idUtama: string, semua: { id_ujian_tahfidz?: string | null }[]) {
@@ -354,6 +410,12 @@ export async function fetchNilaiUjianTahfidz(idSiswa: string, jenisAsesmen: stri
   }
   const header = headerSemua.find((row) => (perHeader.get(String(row.id_ujian_tahfidz)) || []).length > 0) || headerSemua[0]
   const detailHeader = perHeader.get(String(header.id_ujian_tahfidz)) || []
+  const nilaiTargetGabung = gabungNilaiTargetHeader(headerSemua)
+  const capaianTargetHeader =
+    urutHeaderTerbaru(headerSemua).find((row) => String(row.capaian_target || '').trim())?.capaian_target ||
+    header.capaian_target
+  const dariKolom = nilaiTargetGabung !== '' ? nilaiTargetGabung : angka(header.nilai_target)
+  const nilaiTarget = dariKolom !== '' ? dariKolom : bacaNilaiTargetTersemat(capaianTargetHeader)
 
   return {
     header: {
@@ -365,9 +427,9 @@ export async function fetchNilaiUjianTahfidz(idSiswa: string, jenisAsesmen: stri
       nilaiAkhir: Number(header.nilai_akhir || 0),
       predikat: String(header.predikat || ''),
       capaianKompetensi: String(header.capaian_kompetensi || ''),
-      capaianTarget: String(header.capaian_target || ''),
+      capaianTarget: tampilkanCapaianTarget(capaianTargetHeader),
       motivasi: String(header.motivasi || ''),
-      nilaiTarget: angka(header.nilai_target),
+      nilaiTarget,
     } satisfies HeaderRaporTahfidz,
     detail: detailHeader.map((row) => ({
       namaSurat: String(row.nama_surat || ''),
@@ -385,6 +447,7 @@ export async function fetchNilaiUjianTahfidz(idSiswa: string, jenisAsesmen: stri
 }
 
 function angkaAtauKosong(value: unknown) {
+  if (value === '' || value == null) return null
   const n = Number(value)
   return Number.isFinite(n) ? n : null
 }
@@ -419,7 +482,9 @@ export async function simpanNilaiUjianTahfidz(payload: {
 
   const nilaiList = payload.baris.map((row) => nilaiSurah(row) as number)
   const nilaiAkhir = Math.round((nilaiList.reduce((a, b) => a + b, 0) / nilaiList.length) * 100) / 100
-  const predikat = predikatNilai(nilaiAkhir)
+  const nilaiTarget = angkaAtauKosong(payload.narasi?.nilaiTarget)
+  const nilaiRapor = nilaiRaporTahfidz(nilaiAkhir, nilaiTarget)
+  const predikat = nilaiRapor != null ? predikatNilai(nilaiRapor) : predikatNilai(nilaiAkhir)
   const { tahunAjaran, semester } = periodeAjaranSekarang()
 
   const { baris: headerAda, error: galatCari } = await daftarHeaderPeriode(idSiswa, jenisAsesmen, tahunAjaran, semester)
@@ -427,10 +492,9 @@ export async function simpanNilaiUjianTahfidz(payload: {
 
   let headerId = headerAda[0]?.id_ujian_tahfidz ? String(headerAda[0].id_ujian_tahfidz) : ''
 
-  const nilaiTarget = angkaAtauKosong(payload.narasi?.nilaiTarget)
   const narasi = {
     capaian_kompetensi: String(payload.narasi?.capaianKompetensi ?? ''),
-    capaian_target: String(payload.narasi?.capaianTarget ?? ''),
+    capaian_target: sematkanNilaiTargetDiNarasi(payload.narasi?.capaianTarget, nilaiTarget),
     motivasi: String(payload.narasi?.motivasi ?? ''),
   }
 
@@ -443,10 +507,12 @@ export async function simpanNilaiUjianTahfidz(payload: {
   async function simpanHeader(denganTarget: boolean) {
     const isi = denganTarget ? { ...isiHeader, nilai_target: nilaiTarget } : isiHeader
     if (headerId) {
+      const ids = headerAda.map((row) => String(row.id_ujian_tahfidz || '')).filter(Boolean)
+      const kunci = ids.length > 0 ? ids : [headerId]
       return supabase
         .from(TABEL_HEADER_RAPOR)
         .update({ ...isi, updated_at: new Date().toISOString() })
-        .eq('id_ujian_tahfidz', headerId)
+        .in('id_ujian_tahfidz', kunci)
         .select('id_ujian_tahfidz')
     }
     return supabase
@@ -523,14 +589,17 @@ export async function simpanNilaiTargetUjian(payload: {
   if (galatCari) return { error: pesanGalatRapor(galatCari, 'mencari header rapor') }
 
   const waktu = new Date().toISOString()
-  const denganAngka = { capaian_target: payload.capaianTarget, nilai_target: payload.nilaiTarget, updated_at: waktu }
-  const tanpaAngka = { capaian_target: payload.capaianTarget, updated_at: waktu }
+  const capaianTersimpan = sematkanNilaiTargetDiNarasi(payload.capaianTarget, payload.nilaiTarget)
+  const denganAngka = { capaian_target: capaianTersimpan, nilai_target: payload.nilaiTarget, updated_at: waktu }
+  const tanpaAngka = { capaian_target: capaianTersimpan, updated_at: waktu }
   const headerId = headerAda[0]?.id_ujian_tahfidz ? String(headerAda[0].id_ujian_tahfidz) : ''
+  const idsHeader = headerAda.map((row) => String(row.id_ujian_tahfidz || '')).filter(Boolean)
 
   if (headerId) {
-    let { error } = await supabase.from(TABEL_HEADER_RAPOR).update(denganAngka).eq('id_ujian_tahfidz', headerId).select('id_ujian_tahfidz')
+    const kunci = idsHeader.length > 0 ? idsHeader : [headerId]
+    let { error } = await supabase.from(TABEL_HEADER_RAPOR).update(denganAngka).in('id_ujian_tahfidz', kunci).select('id_ujian_tahfidz')
     if (error && /nilai_target/i.test(error.message || '')) {
-      error = (await supabase.from(TABEL_HEADER_RAPOR).update(tanpaAngka).eq('id_ujian_tahfidz', headerId).select('id_ujian_tahfidz')).error
+      error = (await supabase.from(TABEL_HEADER_RAPOR).update(tanpaAngka).in('id_ujian_tahfidz', kunci).select('id_ujian_tahfidz')).error
     }
     if (error) return { error: pesanGalatRapor(error, 'menyimpan nilai target') }
     const ganda = await rapikanHeaderGanda(headerId, headerAda)
@@ -550,7 +619,7 @@ export async function simpanNilaiTargetUjian(payload: {
     predikat: '',
     capaian_kompetensi: '',
     motivasi: '',
-    capaian_target: payload.capaianTarget,
+    capaian_target: capaianTersimpan,
   }
 
   async function sisip(denganTarget: boolean, nilaiAkhir: number | null) {
@@ -594,9 +663,15 @@ export async function simpanCatatanNarasiRaporHq(payload: {
   const { baris: headerAda, error: galatCari } = await daftarHeaderPeriode(idSiswa, jenisAsesmen, tahunAjaran, semester)
   if (galatCari) return { error: pesanGalatRapor(galatCari, 'mencari header rapor') }
 
+  const angkaKolom = gabungNilaiTargetHeader(headerAda)
+  const angkaNarasi = headerAda.map((row) => bacaNilaiTargetTersemat(row.capaian_target)).find((nilai) => nilai !== '')
+  const angkaTetap = angkaKolom !== '' ? angkaKolom : angkaNarasi
   const narasi = {
     capaian_kompetensi: String(payload.capaianKompetensi ?? ''),
-    capaian_target: String(payload.capaianTarget ?? ''),
+    capaian_target: sematkanNilaiTargetDiNarasi(
+      payload.capaianTarget,
+      typeof angkaTetap === 'number' ? angkaTetap : null,
+    ),
     motivasi: String(payload.motivasi ?? ''),
     updated_at: new Date().toISOString(),
   }

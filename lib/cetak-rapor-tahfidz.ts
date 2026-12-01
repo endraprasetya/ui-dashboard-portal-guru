@@ -9,20 +9,17 @@ import {
   TABEL_DETAIL_RAPOR,
   TABEL_HEADER_RAPOR,
   formatKelasRapor,
+  bacaNilaiTargetTersemat,
+  gabungNilaiTargetHeader,
   judulAsesmenTahfidz,
   nilaiRaporTahfidz,
   nilaiRataRataSurah,
   nilaiSurah,
+  tampilkanCapaianTarget,
   noAbsenDariKode,
   periodeAjaranSekarang,
+  predikatNilai,
 } from '@/lib/rapor-tahfidz-nilai'
-import {
-  angkaKelas,
-  hitungNilaiTarget,
-  posisiDariNama,
-  posisiTerbaik,
-  type PosisiHafalan,
-} from '@/lib/target-tahfidz'
 
 export type BarisCetakRaporTahfidz = {
   juz: string
@@ -110,12 +107,6 @@ function angka(value: unknown) {
   return Number.isFinite(n) ? n : 0
 }
 
-function posisiDariSetoran(surahs: Awaited<ReturnType<typeof fetchAllSurah>>, row: Record<string, unknown>): PosisiHafalan | null {
-  const nama = teks(row.surah_ziyadah) || teks(row.hafalan_baru)
-  const ayat = [teks(row.ayat_selesai), teks(row.ayat_mulai), teks(row.rentang_ayat)].filter(Boolean).join('-')
-  return posisiDariNama(surahs, nama, ayat)
-}
-
 /** Layout padat/rapat hanya bila jumlah surah dinilai > ambang ini (≤ ambang = margin normal). */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
 
@@ -137,8 +128,17 @@ async function ambilHeaderCetak(id: string, asesmen: string, tahunAjaran: string
   if (asesmen) query = query.eq('jenis_asesmen', asesmen)
   const lengkap = await query.order('updated_at', { ascending: false }).limit(5)
   if (!lengkap.error) {
-    const rows = lengkap.data || []
-    return rows.find((row) => row.tahun_ajaran === tahunAjaran && row.semester === semester) || rows[0] || null
+    const rows = (lengkap.data || []) as Array<{
+      tahun_ajaran?: string
+      semester?: string
+      nilai_target?: unknown
+      updated_at?: string | null
+      [key: string]: unknown
+    }>
+    const utama = rows.find((row) => row.tahun_ajaran === tahunAjaran && row.semester === semester) || rows[0] || null
+    if (!utama) return null
+    const targetGabung = gabungNilaiTargetHeader(rows)
+    return targetGabung !== '' ? { ...utama, nilai_target: targetGabung } : utama
   }
   if (!/nilai_target/i.test(lengkap.error.message || '')) return null
 
@@ -170,7 +170,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
   const { tahunAjaran, semester } = periodeAjaranSekarang()
   const header = await ambilHeaderCetak(id, teks(asesmen), tahunAjaran, semester)
 
-  const [{ data: detail }, surahs, identitas, setoranRes] = await Promise.all([
+  const [{ data: detail }, surahs, identitas] = await Promise.all([
     header
       ? supabase
           .from(TABEL_DETAIL_RAPOR)
@@ -187,12 +187,6 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
       nis: teks(barisSiswa.nis),
       nisn: teks(barisSiswa.nisn),
     }),
-    supabase
-      .from('setoran_tahfidz')
-      .select('hafalan_baru,ayat_mulai,ayat_selesai,surah_ziyadah,tanggal')
-      .eq('id_siswa', id)
-      .order('tanggal', { ascending: false })
-      .limit(80),
   ])
 
   const idsPembimbing = teks(barisSiswa.id_pembimbing)
@@ -262,24 +256,14 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
 
   baris.sort((a, b) => Number(b.nomorSurat || 0) - Number(a.nomorSurat || 0))
 
-  const kelasAngka = angkaKelas(teks(barisSiswa.kelas))
-  const kandidat: PosisiHafalan[] = []
-  for (const row of setoranRes.data || []) {
-    const posisi = posisiDariSetoran(surahs, row as Record<string, unknown>)
-    if (posisi) kandidat.push(posisi)
-  }
-  for (const row of baris) {
-    const posisi = posisiDariNama(surahs, row.namaSurat, row.rentangAyat)
-    if (posisi) kandidat.push(posisi)
-  }
-  const posisiCapaian = posisiTerbaik(kelasAngka || 1, kandidat)
-  const hasilTarget = hitungNilaiTarget(teks(barisSiswa.kelas), posisiCapaian, surahs)
   const nilaiRataRata = nilaiRataRataSurah(baris.map((row) => row.nilaiSurat))
-  const angkaTargetHeader =
-    header?.nilai_target == null || header?.nilai_target === '' ? NaN : Number(header.nilai_target)
-  const nilaiTarget = Number.isFinite(angkaTargetHeader) ? angkaTargetHeader : hasilTarget.poin
+  const mentahTarget = header && 'nilai_target' in header ? header.nilai_target : null
+  const angkaTargetHeader = mentahTarget == null || mentahTarget === '' ? NaN : Number(mentahTarget)
+  const dariNarasi = bacaNilaiTargetTersemat(header?.capaian_target)
+  const nilaiTarget = Number.isFinite(angkaTargetHeader) ? angkaTargetHeader : dariNarasi === '' ? null : dariNarasi
   const nilaiRapor = nilaiRaporTahfidz(nilaiRataRata, nilaiTarget)
-  const capaianTarget = teksNarasi(header?.capaian_target)
+  const predikatDariRapor = nilaiRapor != null ? predikatNilai(nilaiRapor) : ''
+  const capaianTarget = tampilkanCapaianTarget(teksNarasi(header?.capaian_target))
   const motivasi = teksNarasi(header?.motivasi)
   const capaianKompetensi = teksNarasi(header?.capaian_kompetensi)
 
@@ -305,7 +289,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
     nilaiRataRata,
     nilaiTarget,
     nilaiRapor,
-    predikat: teks(header?.predikat),
+    predikat: predikatDariRapor || teks(header?.predikat),
     capaianKompetensi,
     capaianTarget,
     motivasi,

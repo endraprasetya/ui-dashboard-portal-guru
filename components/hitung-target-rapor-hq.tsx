@@ -104,11 +104,19 @@ export function ModalHitungTargetRapor({
                     <td className="px-3 py-2 text-slate-500">{item.poin}</td>
                     <td className="px-3 py-2">
                       <input
-                        type="number"
-                        min={0}
-                        max={100}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         value={poinIsian[item.id] ?? String(item.poin)}
-                        onChange={(event) => setPoinIsian((saatIni) => ({ ...saatIni, [item.id]: event.target.value }))}
+                        onWheel={(event) => {
+                          event.preventDefault()
+                          event.currentTarget.blur()
+                        }}
+                        onChange={(event) => {
+                          const mentah = event.target.value.replace(/\D/g, '').slice(0, 3)
+                          if (mentah !== '' && Number(mentah) > 100) return
+                          setPoinIsian((saatIni) => ({ ...saatIni, [item.id]: mentah }))
+                        }}
                         aria-label={`Poin target untuk ${item.capaian}`}
                         className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-bold"
                       />

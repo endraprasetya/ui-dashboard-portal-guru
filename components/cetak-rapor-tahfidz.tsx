@@ -15,7 +15,7 @@ import {
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
-import { formatAngkaRapor, simpanCatatanNarasiRaporHq } from '@/lib/rapor-tahfidz-nilai'
+import { formatAngkaRapor, formatNilaiTarget, simpanCatatanNarasiRaporHq } from '@/lib/rapor-tahfidz-nilai'
 import { bolehEditCatatanRaporHq, muatHakPemeriksaHq } from '@/lib/pemeriksa-hq'
 
 export { BATAS_SURAH_LAYOUT_PADAT }
@@ -477,7 +477,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
               NILAI TARGET :
             </td>
             <td colSpan={2} className="kotak-merah">
-              {formatAngkaRapor(data.nilaiTarget)}
+              {formatNilaiTarget(data.nilaiTarget)}
             </td>
           </tr>
           <tr>
@@ -485,7 +485,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
               NILAI RAPOR : ((2 x Nilai Rata-Rata) + Nilai Target) / 3
             </td>
             <td colSpan={2} className="kotak-hijau">
-              {formatAngkaRapor(data.nilaiRapor)}
+              {formatNilaiTarget(data.nilaiRapor)}
             </td>
           </tr>
         </tbody>

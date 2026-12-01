@@ -3,7 +3,7 @@ import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
 import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
-import { formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
+import { formatAngkaRapor, formatNilaiTarget } from '@/lib/rapor-tahfidz-nilai'
 
 export function namaBerkasRaporTahfidz(nama: string, asesmen: string) {
   const aman = String(nama || 'Siswa')
@@ -141,7 +141,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text('NILAI TARGET', kiri + 106, y + 5.4)
   pdf.setFillColor(239, 68, 68)
   pdf.rect(kiri + 160, y, 22, 8, 'F')
-  pdf.text(angka(data.nilaiTarget), kiri + 171, y + 5.4, { align: 'center' })
+  pdf.text(formatNilaiTarget(data.nilaiTarget), kiri + 171, y + 5.4, { align: 'center' })
   y += 8
 
   pdf.setFillColor(255, 255, 255)
@@ -151,7 +151,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.setFillColor(34, 197, 94)
   pdf.rect(kiri + 138, y, 44, 10, 'F')
   pdf.setFontSize(14)
-  pdf.text(angka(data.nilaiRapor), kiri + 160, y + 7, { align: 'center' })
+  pdf.text(formatNilaiTarget(data.nilaiRapor), kiri + 160, y + 7, { align: 'center' })
   y += padat ? 10 : 16
 
   pdf.setFontSize(12)

@@ -1,4 +1,5 @@
 import {
+  nilaiTargetKosong,
   predikatNilai,
   simpanNilaiTargetUjian,
   simpanNilaiUjianTahfidz,
@@ -324,7 +325,7 @@ async function kirimSatuDraf(item: DrafHq): Promise<string | null> {
   if (item.payloadNilai) {
     const hasil = await simpanNilaiUjianTahfidz(item.payloadNilai)
     if (hasil.error) return hasil.error
-    if (item.payloadTarget && !item.payloadNilai.narasi?.nilaiTarget) {
+    if (item.payloadTarget && nilaiTargetKosong(item.payloadNilai.narasi?.nilaiTarget)) {
       const target = await simpanNilaiTargetUjian(item.payloadTarget)
       if (target.error) return target.error
     }

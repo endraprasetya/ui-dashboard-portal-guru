@@ -27,7 +27,6 @@ import {
   uraianTajwid,
   uraianNilaiSurah,
   predikatNilai,
-  bacaCadanganNilaiTarget,
   pulihkanNilaiTarget,
   tulisCadanganNilaiTarget,
   type MateriNilaiUjian,
@@ -45,7 +44,6 @@ import {
 import { cariSurah, daftarSurahBawaan, infoAyatMelebihi, type InfoBatasAyat, type Surah } from '@/lib/surah'
 import { PeringatanBatasAyatDialog } from '@/components/peringatan-batas-ayat-dialog'
 import { ModalHitungTargetRapor } from '@/components/hitung-target-rapor-hq'
-import { hitungSaranTargetTahfidz } from '@/lib/saran-target-rapor-tahfidz'
 import { kriteriaTargetKelas } from '@/lib/kriteria-target-rapor-hq'
 import { angkaKelas, susunNarasiCapaianTarget } from '@/lib/target-tahfidz'
 import { DialogKonfirmasi } from '@/components/dialog-konfirmasi'
@@ -138,6 +136,7 @@ export function NilaiUjianTahfidz({
   const drafCapaian = useRef('')
   const konteksDraf = useRef({ kelas: '', asesmen: '', surahTarget: '', surahAktual: '' })
   const tokenHitung = useRef(0)
+  const kunciMuatRef = useRef('')
 
   const ingatDrafCapaian = (
     teks: string,
@@ -149,83 +148,75 @@ export function NilaiUjianTahfidz({
     return teks
   }
 
+  const kunciMuat = `${target.idSiswa}:${target.asesmen}`
+
   useEffect(() => {
     let batal = false
-    targetDiubah.current = false
-    drafCapaian.current = ''
-    konteksDraf.current = { kelas: '', asesmen: '', surahTarget: '', surahAktual: '' }
+    const siswaBaru = kunciMuatRef.current !== kunciMuat
+    if (siswaBaru) {
+      targetDiubah.current = false
+      drafCapaian.current = ''
+      konteksDraf.current = { kelas: '', asesmen: '', surahTarget: '', surahAktual: '' }
+      kunciMuatRef.current = kunciMuat
+    }
     setMemuat(true)
     fetchNilaiUjianTahfidz(target.idSiswa, target.asesmen).then((hasil) => {
       if (batal) return
       const draf = cariDrafHq(target.idSiswa, target.asesmen)
       const detailDraf = draf?.payloadNilai?.baris
       const narasiDraf = draf?.payloadNilai?.narasi
+      const serverOk = Boolean(hasil.header && !hasil.error)
       if (hasil.error && !draf && !targetDiubah.current) {
         setPesan(`Gagal memuat nilai tersimpan: ${hasil.error}`)
         setGalat(true)
       }
-      const sumberDetail = detailDraf && detailDraf.length > 0 ? detailDraf : hasil.detail
+      const sumberDetail =
+        serverOk && hasil.detail.length > 0 ? hasil.detail : detailDraf && detailDraf.length > 0 ? detailDraf : hasil.detail
       const materiDasar =
-        detailDraf && detailDraf.length > 0
+        detailDraf && detailDraf.length > 0 && !serverOk
           ? detailDraf.map((row) => ({ nama: row.namaSurat, ayat: row.rentangAyat }))
           : target.surahs
-      const gabungan = gabungBaris(materiDasar.length ? materiDasar : target.surahs, sumberDetail)
-      detailAwal.current = sumberDetail
-      setBaris(gabungan)
-      setDasarSurah(sidikBaris(gabungan))
-      setCapaianKompetensi(narasiDraf?.capaianKompetensi ?? hasil.header?.capaianKompetensi ?? '')
-      setMotivasi(narasiDraf?.motivasi ?? hasil.header?.motivasi ?? '')
+      const gabungan = gabungBaris(materiDasar.length ? materiDasar : target.surahs, sumberDetail || [])
+      detailAwal.current = Array.isArray(sumberDetail) && sumberDetail.length > 0 ? sumberDetail : hasil.detail
+      if (!targetDiubah.current || siswaBaru) {
+        setBaris(gabungan)
+        setDasarSurah(sidikBaris(gabungan))
+      }
+      if (!targetDiubah.current) {
+        setCapaianKompetensi(hasil.header?.capaianKompetensi ?? narasiDraf?.capaianKompetensi ?? '')
+        setMotivasi(hasil.header?.motivasi ?? narasiDraf?.motivasi ?? '')
+      }
       if (draf) {
         setGalat(false)
         setPesan(`${STATUS_DRAF_HQ}. Penilaian ini tersimpan di perangkat dan akan dikirim otomatis saat sinyal kembali.`)
       }
+      const angkaTersimpan = (nilai: number | '' | null | undefined) => {
+        if (nilai === '' || nilai == null) return undefined
+        const n = Number(nilai)
+        return Number.isFinite(n) ? n : undefined
+      }
       const pulih = pulihkanNilaiTarget({
-        dariBasis: narasiDraf?.nilaiTarget ?? draf?.payloadTarget?.nilaiTarget ?? hasil.header?.nilaiTarget,
-        capaianBasis: narasiDraf?.capaianTarget ?? draf?.payloadTarget?.capaianTarget ?? hasil.header?.capaianTarget ?? '',
-        cadangan: bacaCadanganNilaiTarget(target.idSiswa, target.asesmen),
+        dariBasis:
+          angkaTersimpan(hasil.header?.nilaiTarget) ??
+          angkaTersimpan(narasiDraf?.nilaiTarget) ??
+          angkaTersimpan(draf?.payloadTarget?.nilaiTarget),
+        capaianBasis:
+          hasil.header?.capaianTarget ??
+          narasiDraf?.capaianTarget ??
+          draf?.payloadTarget?.capaianTarget ??
+          '',
+        cadangan: null,
       })
       if (!targetDiubah.current) {
         setCapaianTarget(pulih.capaianTarget)
         setNilaiTarget(pulih.nilaiTarget)
       }
       setMemuat(false)
-      const sudahAdaNarasi = Boolean(
-        narasiDraf?.capaianTarget ||
-          narasiDraf?.capaianKompetensi ||
-          narasiDraf?.motivasi ||
-          hasil.header?.capaianTarget ||
-          hasil.header?.capaianKompetensi ||
-          hasil.header?.motivasi ||
-          pulih.capaianTarget,
-      )
-      if (
-        targetTahfidzAktif &&
-        !sudahAdaNarasi &&
-        pulih.nilaiTarget === '' &&
-        target.surahs.length > 0
-      ) {
-        hitungSaranTargetTahfidz(target.idSiswa, target.kelas, target.asesmen, target.surahs).then((saran) => {
-          if (!saran || batal || targetDiubah.current) return
-          setNilaiTarget((sekarang) => (sekarang === '' ? saran.nilaiTarget : sekarang))
-          setCapaianTarget((sekarang) => {
-            if (sekarang.trim() && sekarang !== drafCapaian.current) return sekarang
-            drafCapaian.current = saran.capaianTarget
-            konteksDraf.current = {
-              kelas: saran.kelasTampil,
-              asesmen: target.asesmen,
-              surahTarget: saran.surahTarget,
-              surahAktual: saran.surahAktual,
-            }
-            return saran.capaianTarget
-          })
-          setMotivasi((sekarang) => (sekarang.trim() ? sekarang : saran.motivasi))
-        })
-      }
     })
     return () => {
       batal = true
     }
-  }, [target, targetTahfidzAktif])
+  }, [kunciMuat, targetTahfidzAktif])
 
   useEffect(() => {
     function tutup(event: MouseEvent) {
@@ -284,20 +275,8 @@ export function NilaiUjianTahfidz({
   }
 
   const bukaHitungTarget = () => {
-    const token = ++tokenHitung.current
+    tokenHitung.current += 1
     setModalTarget(true)
-    void hitungSaranTargetTahfidz(target.idSiswa, target.kelas, target.asesmen, target.surahs).then((saran) => {
-      if (!saran || token !== tokenHitung.current) return
-      targetDiubah.current = true
-      ingatDrafCapaian(saran.capaianTarget, {
-        kelas: saran.kelasTampil,
-        asesmen: String(target.asesmen || '').trim() || 'ASAS',
-        surahTarget: saran.surahTarget,
-        surahAktual: saran.surahAktual,
-      })
-      setNilaiTarget(saran.nilaiTarget)
-      tulisCadanganNilaiTarget(target.idSiswa, target.asesmen, saran.nilaiTarget, saran.capaianTarget)
-    })
   }
   const pakaiPoinTarget = (poin: number, capaian: string, kelas: number) => {
     tokenHitung.current += 1
@@ -351,10 +330,11 @@ export function NilaiUjianTahfidz({
     if (nilai.some((item) => item == null)) return null
     const akhir = Math.round(((nilai as number[]).reduce((a, b) => a + b, 0) / nilai.length) * 100) / 100
     const target = nilaiTarget === '' ? null : Number(nilaiTarget)
+    const rapor = nilaiRaporTahfidz(akhir, target)
     return {
       akhir,
-      predikat: predikatNilai(akhir),
-      rapor: nilaiRaporTahfidz(akhir, target),
+      predikat: rapor != null ? predikatNilai(rapor) : predikatNilai(akhir),
+      rapor,
     }
   }, [baris, nilaiTarget])
 
@@ -390,7 +370,7 @@ export function NilaiUjianTahfidz({
           capaianKompetensi,
           capaianTarget,
           motivasi,
-          nilaiTarget: targetTahfidzAktif ? nilaiTarget : '',
+          nilaiTarget,
         },
       },
       { namaSiswa: target.nama, kelas: target.kelas },
@@ -756,12 +736,19 @@ export function NilaiUjianTahfidz({
                 <label className="block text-[11px] font-bold text-slate-600">
                   Nilai target
                   <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={nilaiTarget}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={nilaiTarget === '' ? '' : String(nilaiTarget)}
+                    onWheel={(event) => {
+                      event.preventDefault()
+                      event.currentTarget.blur()
+                    }}
                     onChange={(event) => {
-                      const angka = event.target.value === '' ? '' : Number(event.target.value)
+                      const mentah = event.target.value.replace(',', '.').trim()
+                      if (mentah !== '' && !/^\d{0,3}(\.\d?)?$/.test(mentah)) return
+                      const angka = mentah === '' || mentah === '.' ? '' : Number(mentah)
+                      if (angka !== '' && (!Number.isFinite(angka) || angka > 100)) return
                       targetDiubah.current = true
                       setNilaiTarget(angka)
                       const masihDraf = Boolean(drafCapaian.current) && capaianTarget === drafCapaian.current
@@ -772,9 +759,8 @@ export function NilaiUjianTahfidz({
                         drafCapaian.current = teks
                         setCapaianTarget(teks)
                       }
-                      tulisCadanganNilaiTarget(target.idSiswa, target.asesmen, angka, teks)
                     }}
-                    placeholder="0–100"
+                    placeholder="0-100"
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                   <span className="mt-1 block font-medium text-slate-500">
@@ -796,7 +782,7 @@ export function NilaiUjianTahfidz({
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                   <span className="mt-1 block font-medium text-slate-500">
-                    Kalimat ini draf indikatif. Sunting bila perlu, lalu simpan setelah ditinjau. Tombol Hitung Target menulis ulang draf.
+                    Kalimat ini draf indikatif. Nilai target hanya berubah jika angka diketik di kolom ini atau tombol Pakai pada baris capaian ditekan.
                   </span>
                 </label>
               </>
