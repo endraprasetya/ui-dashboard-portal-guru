@@ -23,6 +23,7 @@ import { JadwalAsasI } from '@/components/jadwal-asas'
 import { PemeriksaPenilaianHq } from '@/components/pemeriksa-penilaian-hq'
 import { PortalGuruNav } from '@/components/portal-guru-nav'
 import { AbsensiCepatKelas } from '@/components/absensi-cepat-kelas'
+import { AbsensiKegiatanKhusus } from '@/components/absensi-kegiatan-khusus'
 import { AduanDiteruskanGuru } from '@/components/aduan-diteruskan-guru'
 import { HalamanPengaduanGuru } from '@/components/halaman-pengaduan-guru'
 import { hasKoordinatorQQRole, hasPengujiRole } from '@/lib/qiroah'
@@ -55,6 +56,7 @@ import {
   CheckCircle2,
   CalendarDays,
   ClipboardCheck,
+  Camera,
   Plus,
   ShieldAlert,
   ShieldCheck,
@@ -308,7 +310,7 @@ export default function Home() {
         <PortalGuruNav currentView={currentView} />
       </header>
 
-      <main className={`mx-auto p-4 sm:p-6 space-y-6 ${currentView === 'absensi' || currentView === 'rekap_guru_bantu' || currentView === 'absensi_guru_bantu' ? 'max-w-[96rem]' : currentView === 'jurnal' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+      <main className={`mx-auto p-4 sm:p-6 space-y-6 ${currentView === 'absensi' || currentView === 'rekap_guru_bantu' || currentView === 'absensi_guru_bantu' || currentView === 'absensi_kegiatan_khusus' ? 'max-w-[96rem]' : currentView === 'jurnal' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {currentView === 'dashboard' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
@@ -430,7 +432,7 @@ export default function Home() {
                   <ArrowRight className="size-4 opacity-75" />
                 </div>
                 <h3 className="text-sm font-extrabold">Absensi</h3>
-                <p className="mt-1 text-[11px] opacity-80">Absensi siswa, piket guru, dan absensi guru bantu</p>
+                <p className="mt-1 text-[11px] opacity-80">Absensi siswa, piket, guru bantu, dan kegiatan khusus</p>
               </button>
 
               {/* CARD TERTIB POINT WARNA MERAH CERAH */}
@@ -814,6 +816,13 @@ export default function Home() {
               <ClipboardCheck className="size-5" /> Absensi Piket
             </button>
 
+            <button
+              onClick={() => setCurrentView('absensi_kegiatan_khusus')}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0369a1] py-4 text-sm font-extrabold text-white shadow-md hover:bg-[#075985] transition"
+            >
+              <Camera className="size-5" /> Absensi Kegiatan Khusus
+            </button>
+
             {bolehAbsensiGuruBantu ? (
               <button
                 onClick={() => setCurrentView('absensi_guru_bantu')}
@@ -836,6 +845,13 @@ export default function Home() {
 
         {currentView === 'absensi_piket' && (
           <AbsensiPiket onBack={() => setCurrentView('absensi_menu')} currentUser={currentUser} />
+        )}
+
+        {currentView === 'absensi_kegiatan_khusus' && (
+          <AbsensiKegiatanKhusus
+            user={currentUser}
+            onBack={() => setCurrentView('absensi_menu')}
+          />
         )}
 
         {currentView === 'absensi' && (

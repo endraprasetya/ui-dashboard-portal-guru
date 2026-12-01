@@ -5,6 +5,7 @@ import {
   BookCheck,
   BookOpen,
   CalendarCheck2,
+  Camera,
   ChevronRight,
   ClipboardCheck,
   FileText,
@@ -42,6 +43,7 @@ import { PILIHAN_ASESMEN_RAPOR_HQ } from '@/lib/kepsek-rapor-hq'
 import { MonitoringPiketHariIni } from '@/components/kepsek/monitoring-piket'
 import { muatKepatuhanGuru, type HasilKepatuhanGuru } from '@/lib/kepatuhan-guru-kepsek'
 import { MonitoringSidiaAbsensiReguler } from '@/components/kepsek/monitoring-sidia-absensi'
+import { ModalKegiatanKhusus } from '@/components/kepsek/modal-kegiatan-khusus'
 import { ModulKeuangan } from '@/components/kepsek/modul-keuangan'
 import { MonitoringPengajuanKeringanan } from '@/components/kepsek/monitoring-keringanan'
 import { MonitoringPengaduanWali } from '@/components/kepsek/monitoring-pengaduan-wali'
@@ -138,6 +140,7 @@ export function DashboardKepalaSekolah() {
   const [memuatRekapGuruBantu, setMemuatRekapGuruBantu] = useState(false)
   const [skl, setSkl] = useState<HasilUjianCetak | null>(null)
   const [modalKpi, setModalKpi] = useState<ModalKpi>(null)
+  const [modalKegiatan, setModalKegiatan] = useState(false)
   const [rincianAbsen, setRincianAbsen] = useState(false)
   const [guruLengkap, setGuruLengkap] = useState(false)
   const [kepatuhan, setKepatuhan] = useState<HasilKepatuhanGuru | null>(null)
@@ -421,6 +424,10 @@ export function DashboardKepalaSekolah() {
                   <ClipboardCheck className="size-3.5 shrink-0 opacity-90" />
                   Piket
                 </button>
+                <button type="button" onClick={() => setModalKegiatan(true)} className={kelasTombolNav}>
+                  <Camera className="size-3.5 shrink-0 opacity-90" />
+                  Kegiatan khusus
+                </button>
               </>
             ) : null}
           </nav>
@@ -429,6 +436,19 @@ export function DashboardKepalaSekolah() {
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
         {galat && <p className="no-print rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{galat}</p>}
+        <button
+          type="button"
+          onClick={() => setModalKegiatan(true)}
+          className={`${kelasKartu} max-w-sm text-left`}
+        >
+          <span className="flex items-center justify-between gap-2 text-emerald-900">
+            <span className="flex items-center gap-2">
+              <Camera className="size-4" />
+              <span className="text-sm font-extrabold">Absensi Kegiatan Khusus</span>
+            </span>
+            <ChevronRight className="size-4 text-slate-400" />
+          </span>
+        </button>
         {unitTampil ? (
           <LaporanKeuangan unit={unitTampil} judul={`Laporan keuangan unit ${unitTampil}`} />
         ) : null}
@@ -944,6 +964,7 @@ export function DashboardKepalaSekolah() {
           </>
         )}
       </main>
+      {modalKegiatan ? <ModalKegiatanKhusus unit={unitTampil} onTutup={() => setModalKegiatan(false)} /> : null}
       {rincianAbsen && laporan && <ModalTidakHadir laporan={laporan} onTutup={() => setRincianAbsen(false)} />}
       {laporan && modalKpi === 'presensi' && <ModalPresensiLengkap laporan={laporan} onTutup={() => setModalKpi(null)} />}
       {laporan && modalKpi === 'setoran' && <ModalSetoran laporan={laporan} onTutup={() => setModalKpi(null)} />}
