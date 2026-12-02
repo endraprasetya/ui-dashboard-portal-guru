@@ -24,7 +24,14 @@ export const MASTER_JADWAL_PIKET: EntriMasterPiket[] = [
     'Sholahudin M. Akbar, S.Pd.',
     'Faza Fauzan Al Farisi',
   ]),
-  ...baris(3, guru, ['Faiz Mubarok, S.Pd.', 'Suharman, S.Pd.I', 'Prasetyo, S.Pd.', 'Sulaiman', "Syu'aib"]),
+  ...baris(3, guru, [
+    'Faiz Mubarok, S.Pd.',
+    'Suharman, S.Pd.I',
+    'Prasetyo, S.Pd.',
+    'Sulaiman',
+    "Syu'aib",
+    'Daffa Arifian Zaky, S.Pd',
+  ]),
   ...baris(4, guru, ['Ery Kristyono, S.Pd.', 'Yulianto, S.Pd.', 'Kalis Wardoyo, S.Pd.', 'M. Musthofa Imtikhan, A.Ma.', 'Yahya']),
   ...baris(6, guru, [
     'Haryono, S.Pd.',

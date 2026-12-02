@@ -1,4 +1,4 @@
-import { BATAS_SURAH_LAYOUT_PADAT, tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
+import { penutupRaporHalamanBerikutnya, tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
@@ -63,13 +63,12 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text(`Kelas : ${siswa.kelasTampil || siswa.kelas || '-'}`, 14, 56)
   pdf.text(`NIS/NISN : ${nisNisn}`, 120, 56)
 
-  const surahCount = data.detail.length
-  const padat = surahCount > BATAS_SURAH_LAYOUT_PADAT
   /** ~20px pada skala mm PDF (setara tinggi baris tabel HTML). */
   const tinggiBarisNilai = 5.3
-  const fontBaris = padat ? 8 : 9
+  const fontBaris = 12
   const kiri = 14
   const kanan = 196
+  const batasBawah = 316
   const col = [12, 16, 52, 28, 22, 16, 16, 14, 16]
   const headers1 = ['Juz', 'No.', 'Nama Surat', 'Surah', 'Kesalahan', 'Nilai', 'Tajwid', 'Adab', 'NA']
   let y = 64
@@ -100,6 +99,10 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   }]
 
   for (const row of baris) {
+    if (y + tinggiBarisNilai > batasBawah) {
+      pdf.addPage([210, 330], 'portrait')
+      y = 14
+    }
     const nama = row.rentangAyat ? `${row.namaSurat} (${row.rentangAyat})` : row.namaSurat
     const tinggi = tinggiBarisNilai
     pdf.rect(kiri, y, kanan - kiri, tinggi)
@@ -118,14 +121,10 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
       angka(row.nilaiSurat),
     ]
     isi.forEach((teks, i) => {
-      const potong = teks.length > 28 ? `${teks.slice(0, 26)}…` : teks
-      pdf.text(potong, xCol(i) + 1, y + 5.2)
+      const potong = teks.length > 22 ? `${teks.slice(0, 20)}…` : teks
+      pdf.text(potong, xCol(i) + 1, y + 4)
     })
     y += tinggi
-    if (y > 300) {
-      pdf.addPage([210, 330], 'portrait')
-      y = 16
-    }
   }
 
   pdf.setFont('times', 'bold')
@@ -152,8 +151,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.rect(kiri + 138, y, 44, 10, 'F')
   pdf.setFontSize(14)
   pdf.text(formatNilaiTarget(data.nilaiRapor), kiri + 160, y + 7, { align: 'center' })
-  y += padat ? 10 : 16
-
+  y += 10
   pdf.setFontSize(12)
   pdf.setFont('times', 'bold')
   pdf.setTextColor(0, 0, 0)
@@ -162,26 +160,46 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     ['Capaian Target Hafalan', data.capaianTarget],
     ['Motivasi', data.motivasi],
   ]
-  const tinggiCatatanBaris = padat ? 4.5 : 5
-  const tinggiCatatanMin = padat ? 10 : 14
-  for (const [judul, isi] of catatan) {
-    const barisTeks = bungkus(isi || '-', 78)
-    const tinggi = Math.max(tinggiCatatanMin, 6 + barisTeks.length * tinggiCatatanBaris)
-    pdf.rect(kiri, y, 52, tinggi)
-    pdf.rect(kiri + 52, y, 130, tinggi)
-    pdf.text(judul, kiri + 2, y + 6)
-    pdf.setFont('times', 'normal')
-    barisTeks.forEach((b, i) => pdf.text(b, kiri + 54, y + 6 + i * tinggiCatatanBaris))
-    pdf.setFont('times', 'bold')
-    y += tinggi
+  const tinggiCatatanBaris = 6.35
+  const tinggiCatatanMin = 12
+  const potonganCatatan = catatan.map(([judul, isi]) => {
+    const barisTeks = bungkus(isi || '-', 62)
+    const tinggi = Math.max(tinggiCatatanMin, 5 + barisTeks.length * tinggiCatatanBaris)
+    return { judul, barisTeks, tinggi }
+  })
+  const jarakSurahCatatan = 6
+  const jarakCatatanTtd = 8
+  const tinggiTandaTangan = 46
+  const tinggiPenutup =
+    jarakSurahCatatan + potonganCatatan.reduce((jumlah, item) => jumlah + item.tinggi, 0) + jarakCatatanTtd + tinggiTandaTangan
+  const pindahHalaman = penutupRaporHalamanBerikutnya(siswa.kelas || siswa.kelasTampil, data.detail.length)
+  if (pindahHalaman || y + tinggiPenutup > batasBawah) {
+    pdf.addPage([210, 330], 'portrait')
+    y = 14
+  } else {
+    y += jarakSurahCatatan
   }
 
-  const tinggiTandaTangan = padat ? 48 : 62
-  if (y + tinggiTandaTangan > 318) {
-    pdf.addPage([210, 330], 'portrait')
-    y = 18
+  for (const item of potonganCatatan) {
+    if (y + item.tinggi > batasBawah) {
+      pdf.addPage([210, 330], 'portrait')
+      y = 14
+    }
+    pdf.setFont('times', 'bold')
+    pdf.rect(kiri, y, 52, item.tinggi)
+    pdf.rect(kiri + 52, y, 130, item.tinggi)
+    pdf.text(item.judul, kiri + 2, y + 6)
+    pdf.setFont('times', 'normal')
+    item.barisTeks.forEach((b, i) => pdf.text(b, kiri + 54, y + 6 + i * tinggiCatatanBaris))
+    y += item.tinggi
   }
-  y += padat ? 6 : 12
+
+  if (y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
+    pdf.addPage([210, 330], 'portrait')
+    y = 14
+  } else {
+    y += jarakCatatanTtd
+  }
   pdf.setFont('times', 'normal')
   pdf.setFontSize(12)
   const xKiri = 55
@@ -194,7 +212,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text(labelPengampuRaporHq(siswa.labelPembimbing), xKanan, y, { align: 'center' })
   y += 5
   pdf.text('Kepala Sekolah', xKiri, y, { align: 'center' })
-  y += padat ? 18 : 24
+  y += 18
   pdf.setFont('times', 'bold')
   pdf.text(namaKepsek, xKiri, y, { align: 'center' })
   pdf.text(namaPengampu, xKanan, y, { align: 'center' })

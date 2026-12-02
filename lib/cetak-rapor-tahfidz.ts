@@ -107,8 +107,17 @@ function angka(value: unknown) {
   return Number.isFinite(n) ? n : 0
 }
 
-/** Layout padat/rapat hanya bila jumlah surah dinilai > ambang ini (≤ ambang = margin normal). */
+/**
+ * Di atas ambang ini rapor tidak lagi dipaksakan muat satu halaman.
+ * Margin tetap normal; catatan dan tanda tangan pindah utuh ke halaman berikutnya.
+ */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
+
+export function penutupRaporHalamanBerikutnya(kelas: string, jumlahSurah: number) {
+  const sumber = String(kelas || '').trim()
+  const tingkat = Number(sumber.match(/^(\d+)/)?.[1] ?? sumber.match(/kelas\s*(\d+)/i)?.[1])
+  return tingkat === 1 || jumlahSurah > BATAS_SURAH_LAYOUT_PADAT
+}
 
 /** Tanggal pengesahan seragam pada tanda tangan cetak Rapor HQ. Perbarui tiap periode asesmen. */
 export const TANGGAL_PENGESAHAN_RAPOR_HQ = '19 Desember 2026'

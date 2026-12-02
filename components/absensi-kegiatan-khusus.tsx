@@ -34,7 +34,7 @@ export function AbsensiKegiatanKhusus({
   const identitas = useMemo(() => identitasKegiatan(user), [user])
   const lihatUnit = lihatSemuaKegiatan(identitas.role) || hanyaRekap
   const [kategori, setKategori] = useState<KategoriKegiatanKhusus | ''>('')
-  const [tanggalKirim] = useState(todayInputValue())
+  const [tanggalKegiatan, setTanggalKegiatan] = useState(todayInputValue())
   const [jamMulai, setJamMulai] = useState('')
   const [jamSelesai, setJamSelesai] = useState('')
   const [uraian, setUraian] = useState('')
@@ -100,12 +100,17 @@ export function AbsensiKegiatanKhusus({
       setPesan('Ambil foto selfie sebelum mengirim.')
       return
     }
+    if (!tanggalKegiatan) {
+      setGalat(true)
+      setPesan('Isi tanggal kegiatan terlebih dahulu. Tanggal yang sudah lewat boleh dipilih.')
+      return
+    }
     setMengirim(true)
     setPesan('')
     const hasil = await simpanKegiatanKhusus({
       identitas,
       kategori,
-      tanggal: tanggalKirim,
+      tanggal: tanggalKegiatan,
       jamMulai,
       jamSelesai,
       uraian,
@@ -125,7 +130,8 @@ export function AbsensiKegiatanKhusus({
     setUraian('')
     pilihFoto(null)
     setMode('harian')
-    setTanggal(tanggalKirim)
+    setTanggal(tanggalKegiatan)
+    setBulan(tanggalKegiatan.slice(0, 7))
     setPenyegar((nilai) => nilai + 1)
   }
 
@@ -148,9 +154,23 @@ export function AbsensiKegiatanKhusus({
             <h2 className="text-base font-black text-slate-900">Absensi Kegiatan Khusus</h2>
             <p className="mt-1 text-xs text-slate-500">
               {identitas.nama || 'Guru'} · {identitas.nipNiy ? `NIY/NIP ${identitas.nipNiy} · ` : ''}
-              Unit {identitas.unit || 'belum terbaca'} · {tanggalKirim}
+              Unit {identitas.unit || 'belum terbaca'} · {tanggalKegiatan || 'tanggal belum diisi'}
             </p>
           </div>
+
+          <label className="block text-xs font-bold text-slate-600">
+            Tanggal Kegiatan / Tanggal Absen
+            <input
+              type="date"
+              value={tanggalKegiatan}
+              onChange={(event) => setTanggalKegiatan(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              required
+            />
+            <span className="mt-1 block font-medium text-slate-400">
+              Tanggal yang sudah lewat dapat dipilih untuk absen susulan, lalu tersimpan sebagai tanggal kegiatan.
+            </span>
+          </label>
 
           <div>
             <p className="text-xs font-extrabold text-slate-700">1. Pilih kegiatan</p>
