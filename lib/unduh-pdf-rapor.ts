@@ -1,4 +1,11 @@
-import { penutupRaporHalamanBerikutnya, tempatTanggalPengesahanRaporHq, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
+import {
+  marginAtasLanjutanCetakMm,
+  penutupRaporHalamanBerikutnya,
+  raporHqCetakDuaHalaman,
+  tempatTanggalPengesahanRaporHq,
+  tinggiBarisTabelSurahMm,
+  type DataCetakRaporTahfidz,
+} from '@/lib/cetak-rapor-tahfidz'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
@@ -63,12 +70,13 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text(`Kelas : ${siswa.kelasTampil || siswa.kelas || '-'}`, 14, 56)
   pdf.text(`NIS/NISN : ${nisNisn}`, 120, 56)
 
-  /** ~20px pada skala mm PDF (setara tinggi baris tabel HTML). */
-  const tinggiBarisNilai = 5.3
+  const duaHalaman = raporHqCetakDuaHalaman(siswa.kelas || siswa.kelasTampil, data.detail.length)
+  const tinggiBarisNilai = tinggiBarisTabelSurahMm(duaHalaman)
   const fontBaris = 12
   const kiri = 14
   const kanan = 196
   const batasBawah = 316
+  const yLanjutTabel = marginAtasLanjutanCetakMm(duaHalaman, false)
   const col = [12, 16, 52, 28, 22, 16, 16, 14, 16]
   const headers1 = ['Juz', 'No.', 'Nama Surat', 'Surah', 'Kesalahan', 'Nilai', 'Tajwid', 'Adab', 'NA']
   let y = 64
@@ -101,7 +109,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   for (const row of baris) {
     if (y + tinggiBarisNilai > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
-      y = 14
+      y = yLanjutTabel
     }
     const nama = row.rentangAyat ? `${row.namaSurat} (${row.rentangAyat})` : row.namaSurat
     const tinggi = tinggiBarisNilai
@@ -175,7 +183,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const pindahHalaman = penutupRaporHalamanBerikutnya(siswa.kelas || siswa.kelasTampil, data.detail.length)
   if (pindahHalaman || y + tinggiPenutup > batasBawah) {
     pdf.addPage([210, 330], 'portrait')
-    y = 14
+    y = marginAtasLanjutanCetakMm(duaHalaman, pindahHalaman)
   } else {
     y += jarakSurahCatatan
   }

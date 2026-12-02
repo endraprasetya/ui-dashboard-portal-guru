@@ -113,10 +113,34 @@ function angka(value: unknown) {
  */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
 
+/** Tinggi baris/kotak tabel surah saat rapor cetak 1 halaman (px, setara CSS). */
+export const TINGGI_BARIS_TABEL_SURAH_PX = 20
+
+/** Tinggi baris/kotak tabel surah saat rapor cetak 2 halaman (px, setara CSS). */
+export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX = 25
+
+/** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
+export const MARGIN_ATAS_HALAMAN_2_MM = 25.4
+
 export function penutupRaporHalamanBerikutnya(kelas: string, jumlahSurah: number) {
   const sumber = String(kelas || '').trim()
   const tingkat = Number(sumber.match(/^(\d+)/)?.[1] ?? sumber.match(/kelas\s*(\d+)/i)?.[1])
   return tingkat === 1 || jumlahSurah > BATAS_SURAH_LAYOUT_PADAT
+}
+
+/** Rapor HQ yang dicetak dua halaman (penutup di halaman 2); layout 1 halaman tidak pakai ini. */
+export function raporHqCetakDuaHalaman(kelas: string, jumlahSurah: number) {
+  return penutupRaporHalamanBerikutnya(kelas, jumlahSurah)
+}
+
+export function tinggiBarisTabelSurahMm(duaHalaman: boolean) {
+  const px = duaHalaman ? TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX : TINGGI_BARIS_TABEL_SURAH_PX
+  return (px * 25.4) / 96
+}
+
+export function marginAtasLanjutanCetakMm(duaHalaman: boolean, untukPenutupHalaman2: boolean) {
+  if (duaHalaman && untukPenutupHalaman2) return MARGIN_ATAS_HALAMAN_2_MM
+  return 14
 }
 
 /** Tanggal pengesahan seragam pada tanda tangan cetak Rapor HQ. Perbarui tiap periode asesmen. */

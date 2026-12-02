@@ -10,6 +10,7 @@ import {
   BATAS_SURAH_LAYOUT_PADAT,
   fetchCetakRaporTahfidz,
   penutupRaporHalamanBerikutnya,
+  raporHqCetakDuaHalaman,
   tempatTanggalPengesahanRaporHq,
   type DataCetakRaporTahfidz,
 } from '@/lib/cetak-rapor-tahfidz'
@@ -74,6 +75,11 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     line-height: 1.2;
   }
   .lembar-rapor .tabel-nilai thead th { background: #d9d9d9; font-weight: 700; text-align: center; }
+  .lembar-rapor-dua-halaman .tabel-nilai th,
+  .lembar-rapor-dua-halaman .tabel-nilai td {
+    height: 25px;
+    min-height: 25px;
+  }
   .lembar-rapor .tabel-catatan { font-size: 12pt; line-height: 1.5; }
   .lembar-rapor .tabel-catatan th,
   .lembar-rapor .tabel-catatan td {
@@ -130,6 +136,10 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     .penutup-halaman-baru {
       break-before: page;
       page-break-before: always;
+    }
+    .lembar-rapor-dua-halaman .penutup-halaman-baru {
+      padding-top: 25.4mm;
+      box-sizing: border-box;
     }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     html.cetak-hanya-lembar body > :not(.hanya-cetak-rapor) { display: none !important; }
@@ -356,7 +366,8 @@ export function LembarRaporTahfidzTersunting({
 export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahfidz; sunting?: SuntingCatatanRaporHq }) {
   const { siswa } = data
   const surahCount = data.detail.length
-  const pindahHalaman = penutupRaporHalamanBerikutnya(siswa.kelas || siswa.kelasTampil, surahCount)
+  const duaHalaman = raporHqCetakDuaHalaman(siswa.kelas || siswa.kelasTampil, surahCount)
+  const pindahHalaman = duaHalaman
   const namaPembimbing = normalisasiGelarNama(siswa.pembimbing)
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama)
   const niyPembimbing = niyDariNamaPembimbing(namaPembimbing || siswa.pembimbing)
@@ -369,7 +380,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
 
   return (
     <article
-      className="lembar-rapor mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none"
+      className={`lembar-rapor${duaHalaman ? ' lembar-rapor-dua-halaman' : ''} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
       style={{ fontFamily: '"Times New Roman", Times, serif' }}
     >
       <header className="text-center">
