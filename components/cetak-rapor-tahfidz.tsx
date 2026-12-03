@@ -376,7 +376,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
     : 'SD ISLAM TERPADU AL MADINAH'
   const nisNisn = formatTeksNisNisn(siswa.nis, siswa.nisn, ' / ')
   const tempatTanggal = tempatTanggalPengesahanRaporHq(data.lokasi)
-  const labelPengampu = labelPengampuRaporHq(siswa.labelPembimbing)
+  const labelPengampu = labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing)
 
   return (
     <article

@@ -1,12 +1,16 @@
 /** Sapaan kolom tanda tangan pembimbing Rapor HQ, berdasarkan kolom `role` di `users`. */
 
+import { normNamaPembimbing } from '@/lib/niy-pembimbing'
+
 export const LABEL_PEMBIMBING_USTADZ = 'Ustadz Pembimbing'
 export const LABEL_PEMBIMBING_USTADZAH = 'Ustadzah Pembimbing'
 export const LABEL_PEMBIMBING_UMUM = 'Pembimbing'
 export const LABEL_PENGAMPU_HAFALAN = "Pengampu Hafalan Al Qur'an"
 
 /** Jabatan di kolom kanan Rapor HQ: ustadz/ustadzah bila peran diketahui, selain itu pengampu hafalan. */
-export function labelPengampuRaporHq(label?: string | null) {
+export function labelPengampuRaporHq(label?: string | null, namaPembimbing?: string | null) {
+  const norm = normNamaPembimbing(String(namaPembimbing || ''))
+  if (norm.includes('qomariyah')) return LABEL_PEMBIMBING_USTADZAH
   const teks = String(label || '').trim()
   if (/ustadzah/i.test(teks)) return LABEL_PEMBIMBING_USTADZAH
   if (/\bustadz\b/i.test(teks)) return LABEL_PEMBIMBING_USTADZ

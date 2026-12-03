@@ -7,6 +7,7 @@ const DAFTAR_NIY_PEMBIMBING: ReadonlyArray<readonly [string, string]> = [
   ['Asiyah', '200103192020 07394'],
   ['Daffa Arifian Zaky, S.Pd', '199908052024 07458'],
   ['Dewi Nurmalasari', '198405122009 0788'],
+  ['Dewi Nur Malasari', '198405122009 0788'],
   ['Dian Aprilia Kartikaningrum', '199904212019 07344'],
   ['Dwi Mei Supianti, S.Pd.', '198905142014 04226'],
   ['Eko Muhammad Anshori', '197709262012 10181'],

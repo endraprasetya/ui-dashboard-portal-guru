@@ -217,7 +217,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text(tempatTanggalPengesahanRaporHq(data.lokasi), xKanan, y, { align: 'center' })
   y += 5
   pdf.text('Mengetahui,', xKiri, y, { align: 'center' })
-  pdf.text(labelPengampuRaporHq(siswa.labelPembimbing), xKanan, y, { align: 'center' })
+  pdf.text(labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing), xKanan, y, { align: 'center' })
   y += 5
   pdf.text('Kepala Sekolah', xKiri, y, { align: 'center' })
   y += 18
