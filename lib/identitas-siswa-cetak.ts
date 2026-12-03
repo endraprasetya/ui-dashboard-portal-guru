@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { excludeAlumniSiswa, kanonNamaUnit, unitSama } from '@/lib/siswa'
 
 export type DataDiriSiswaRingkas = {
   nomor_induk_sekolah?: string | null
@@ -141,4 +142,58 @@ export async function resolveIdentitasSiswaCetak(input: {
   const nisn = teks(diri?.nisn) || nisnHint || dariSiswa.nisn
 
   return { nis, nisn }
+}
+
+const KOLOM_ABSEN_KELAS = [
+  'id_siswa,nama_siswa,kelas,unit,no_absen,nomor_absen,absen',
+  'id_siswa,nama_siswa,kelas,unit,no_absen,nomor_absen',
+  'id_siswa,nama_siswa,kelas,unit,no_absen',
+  'id_siswa,nama_siswa,kelas,unit',
+] as const
+
+/** No. absen eksplisit dari kolom `siswa` (bukan turunan `id_ortu` global). */
+export function noAbsenDariBarisSiswa(row?: Record<string, unknown> | null) {
+  if (!row) return ''
+  for (const kunci of ['no_absen', 'nomor_absen', 'absen'] as const) {
+    const mentah = teks(row[kunci])
+    if (!mentah) continue
+    const angka = Number(mentah.replace(/[^\d]/g, ''))
+    if (Number.isFinite(angka) && angka > 0) return String(Math.trunc(angka))
+  }
+  return ''
+}
+
+async function daftarSiswaKelasUnit(kelas: string, unit: string) {
+  const k = teks(kelas)
+  if (!k) return [] as Record<string, unknown>[]
+  const unitKanon = kanonNamaUnit(unit) || teks(unit)
+  for (const kolom of KOLOM_ABSEN_KELAS) {
+    const { data, error } = await supabase.from('siswa').select(kolom).eq('kelas', k).order('nama_siswa', { ascending: true })
+    if (error) {
+      if (/column|schema cache|does not exist/i.test(error.message || '')) continue
+      return []
+    }
+    const baris = excludeAlumniSiswa((data || []) as { kelas?: string }[]).filter((row) =>
+      unitKanon ? unitSama(String((row as Record<string, unknown>).unit ?? ''), unitKanon) : true,
+    ) as Record<string, unknown>[]
+    return baris.sort((a, b) => teks(a.nama_siswa).localeCompare(teks(b.nama_siswa), 'id'))
+  }
+  return []
+}
+
+/** No. Absen rapor HQ: kolom `siswa` dulu, lalu urutan absen/abjad dalam kelas & unit yang sama. */
+export async function resolveNoAbsenSiswaCetak(input: {
+  idSiswa?: string
+  kelas?: string
+  unit?: string
+  baris?: Record<string, unknown> | null
+}) {
+  const id = teks(input.idSiswa)
+  const langsung = noAbsenDariBarisSiswa(input.baris)
+  if (langsung) return langsung
+  if (!id) return ''
+  const daftar = await daftarSiswaKelasUnit(teks(input.kelas), teks(input.unit))
+  if (!daftar.length) return ''
+  const indeks = daftar.findIndex((row) => teks(row.id_siswa) === id)
+  return indeks >= 0 ? String(indeks + 1) : ''
 }

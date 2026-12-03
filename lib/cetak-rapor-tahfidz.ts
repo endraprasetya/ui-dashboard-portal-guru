@@ -1,7 +1,7 @@
 import { labelPembimbingDariDaftarPeran, labelPembimbingDariRole, roleDariSesiPengguna } from '@/lib/label-pembimbing'
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
-import { resolveIdentitasSiswaCetak } from '@/lib/identitas-siswa-cetak'
+import { resolveIdentitasSiswaCetak, resolveNoAbsenSiswaCetak } from '@/lib/identitas-siswa-cetak'
 import { supabase } from '@/lib/supabase'
 import { namaSuratArab } from '@/lib/surah-arab'
 import { fetchAllSurah, cariSurah } from '@/lib/surah'
@@ -16,7 +16,6 @@ import {
   nilaiRataRataSurah,
   nilaiSurah,
   tampilkanCapaianTarget,
-  noAbsenDariKode,
   periodeAjaranSekarang,
   predikatNilai,
 } from '@/lib/rapor-tahfidz-nilai'
@@ -186,24 +185,25 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
   const id = teks(idSiswa)
   if (!id) return null
 
-  const kolomSiswaLengkap = 'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,nisn,id_ortu'
+  const kolomSiswaLengkap =
+    'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,nisn,id_ortu,no_absen,nomor_absen,absen'
+  const kolomSiswaTanpaAbsen = 'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,nisn,id_ortu'
   const kolomSiswaDasar = 'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,id_ortu'
   let barisSiswa: Record<string, unknown> | null = null
-  const siswaLengkap = await supabase.from('siswa').select(kolomSiswaLengkap).eq('id_siswa', id).maybeSingle()
-  if (!siswaLengkap.error && siswaLengkap.data) {
-    barisSiswa = siswaLengkap.data as Record<string, unknown>
-  } else if (siswaLengkap.error && /nisn|column|schema cache/i.test(siswaLengkap.error.message || '')) {
-    const siswaDasar = await supabase.from('siswa').select(kolomSiswaDasar).eq('id_siswa', id).maybeSingle()
-    if (siswaDasar.error || !siswaDasar.data) return null
-    barisSiswa = siswaDasar.data as Record<string, unknown>
-  } else {
-    return null
+  for (const kolom of [kolomSiswaLengkap, kolomSiswaTanpaAbsen, kolomSiswaDasar]) {
+    const hasil = await supabase.from('siswa').select(kolom).eq('id_siswa', id).maybeSingle()
+    if (!hasil.error && hasil.data) {
+      barisSiswa = hasil.data as unknown as Record<string, unknown>
+      break
+    }
+    if (!/column|schema cache|does not exist/i.test(hasil.error?.message || '')) break
   }
+  if (!barisSiswa) return null
 
   const { tahunAjaran, semester } = periodeAjaranSekarang()
   const header = await ambilHeaderCetak(id, teks(asesmen), tahunAjaran, semester)
 
-  const [{ data: detail }, surahs, identitas] = await Promise.all([
+  const [{ data: detail }, surahs, identitas, noAbsen] = await Promise.all([
     header
       ? supabase
           .from(TABEL_DETAIL_RAPOR)
@@ -219,6 +219,12 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
       kelas: teks(barisSiswa.kelas),
       nis: teks(barisSiswa.nis),
       nisn: teks(barisSiswa.nisn),
+    }),
+    resolveNoAbsenSiswaCetak({
+      idSiswa: id,
+      kelas: teks(barisSiswa.kelas),
+      unit: teks(barisSiswa.unit),
+      baris: barisSiswa,
     }),
   ])
 
@@ -306,7 +312,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
       nama: teks(barisSiswa.nama_siswa),
       nis: identitas.nis,
       nisn: identitas.nisn,
-      noAbsen: noAbsenDariKode(teks(barisSiswa.id_ortu)),
+      noAbsen,
       kelas: teks(barisSiswa.kelas),
       kelasTampil: formatKelasRapor(teks(barisSiswa.kelas)),
       unit: teks(barisSiswa.unit),
