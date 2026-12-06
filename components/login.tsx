@@ -48,20 +48,13 @@ export function Login({
         const pesan = error.message || ''
         const kode = String((error as { code?: string }).code || '')
         const barisKosong = kode === 'PGRST116' || /JSON object requested/i.test(pesan)
-        const dbLokal =
-          kode === 'DB_ERROR' ||
-          kode === 'DB_HTTP_ERROR' ||
-          kode === 'MAINTENANCE' ||
-          /Variabel DB_HOST|DB_USER|DB_NAME|ECONNREFUSED|Access denied|ETIMEDOUT|ENOTFOUND|pemeliharaan/i.test(pesan)
         setErrorMsg(
           barisKosong
-            ? 'Username atau password tidak sesuai. Jika akun baru ditambahkan, pastikan data user sudah tersimpan di database.'
-            : dbLokal
-              ? kode === 'MAINTENANCE' || /pemeliharaan/i.test(pesan)
-                ? 'Aplikasi dalam mode pemeliharaan. Set MAINTENANCE_MODE=false di .env.local lalu restart dev server.'
-                : 'Koneksi database gagal di localhost. Isi DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, dan NEXT_PUBLIC_APP_URL=http://localhost:3000 di .env.local (salin dari Environment Variables di Vercel).'
-              : /Invalid API key|JWT/i.test(pesan)
-                ? 'Koneksi penyimpanan Supabase gagal. Periksa NEXT_PUBLIC_SUPABASE_URL/KEY (login memakai MySQL via /api/db).'
+            ? 'Username atau password tidak sesuai. Jika akun baru ditambahkan, pastikan data user sudah tersimpan di Supabase.'
+            : /pemeliharaan/i.test(pesan)
+              ? 'Aplikasi dalam mode pemeliharaan. Set MAINTENANCE_MODE=false di .env.local lalu restart dev server.'
+              : /Invalid API key|JWT|Failed to fetch|FetchError/i.test(pesan)
+                ? 'Koneksi Supabase gagal. Periksa NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY di .env.local (sama seperti di Vercel).'
                 : 'Tidak dapat memeriksa akun saat ini. Silakan coba lagi.',
         )
         return
@@ -88,8 +81,8 @@ export function Login({
     } catch (err) {
       const pesan = err instanceof Error ? err.message : ''
       setErrorMsg(
-        /Failed to fetch|NetworkError|ECONNREFUSED/i.test(pesan)
-          ? 'Tidak dapat menjangkau server (/api/db). Pastikan npm run dev aktif dan NEXT_PUBLIC_APP_URL=http://localhost:3000.'
+        /Failed to fetch|NetworkError/i.test(pesan)
+          ? 'Tidak dapat menjangkau Supabase. Periksa koneksi internet dan variabel NEXT_PUBLIC_SUPABASE_* di .env.local.'
           : 'Terjadi kesalahan koneksi sistem.',
       )
     } finally {

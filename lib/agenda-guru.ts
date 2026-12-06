@@ -1,3 +1,4 @@
+import { SETORAN_QIROAH_KOLOM_AGENDA } from '@/lib/setoran-qiroah-query'
 import { supabase } from '@/lib/supabase'
 import { fetchJurnalRentang, JADWAL_PELAJARAN, jamHariIni, teacherUnit, todayInputValue } from '@/lib/jurnal'
 import { modePeriodeSekolah } from '@/lib/periode-sekolah'
@@ -203,7 +204,7 @@ export async function muatAgendaGuru(currentUser?: { target_id?: string; nama_le
     const setoranQiroah = await ambilKelompok(idSiswa, async (bagian) => {
       const { data, error } = await supabase
         .from('setoran_qiroah')
-        .select('id_qiroah,id_siswa,nama_siswa,tanggal,tugas_rumah,status_setoran,nilai,ustadz')
+        .select(SETORAN_QIROAH_KOLOM_AGENDA)
         .in('id_siswa', bagian)
         .gte('tanggal', batasQiroah.toISOString())
         .limit(1000)

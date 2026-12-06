@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ClipboardList, Edit3, Save, Search, Send, Trash2, XCircle } from 'lucide-react'
 import { BidangSuaraMandiri } from '@/components/input-suara'
 import { buatKendaliSegar } from '@/lib/langganan-segar'
+import { SETORAN_QIROAH_KOLOM_FORM } from '@/lib/setoran-qiroah-query'
 import { supabase } from '@/lib/supabase'
 import { fetchSiswaBinaan, kunciUserGuru } from '@/lib/siswa'
 import {
@@ -45,9 +46,6 @@ import {
 } from '@/lib/absensi-siswa-hari'
 import { batalSentuhPilih, geserSentuhPilih, lepasSentuhPilih, mulaiSentuhPilih, type JejakSentuh } from '@/lib/sentuh-pilih'
 
-const SETORAN_FIELDS =
-  'id_qiroah, tanggal, unit, id_siswa, nama_siswa, ustadz, jilid, halaman, status, catatan, tugas_rumah, status_setoran, nilai, catatan_audio, murojaah_di_rumah, membaca_di_sekolah, murojaah_bersama_teman'
-
 function waktuQiroah(record: { tanggal?: unknown; id_qiroah?: unknown }) {
   const raw = String(record?.tanggal || '').trim()
   const slash = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/)
@@ -69,7 +67,7 @@ async function fetchRiwayatQiroah(idSiswa: string) {
   while (true) {
     const { data, error } = await supabase
       .from('setoran_qiroah')
-      .select(SETORAN_FIELDS)
+      .select(SETORAN_QIROAH_KOLOM_FORM)
       .eq('id_siswa', idSiswa)
       .range(from, from + pageSize - 1)
     if (error) return { data: all, error }

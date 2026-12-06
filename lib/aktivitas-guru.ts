@@ -1,3 +1,4 @@
+import { SETORAN_QIROAH_KOLOM_RINGKAS } from '@/lib/setoran-qiroah-query'
 import { supabase } from '@/lib/supabase'
 import { saringJurnalUntukUnit } from '@/lib/jurnal'
 import { teacherDisplayName } from '@/lib/qiroah'
@@ -94,7 +95,7 @@ export async function muatAktivitasGuruTerbaru(
       .limit(80),
     supabase
       .from('setoran_qiroah')
-      .select('id_qiroah,tanggal,id_siswa,nama_siswa,kelas,jilid,halaman,status,ustadz')
+      .select(SETORAN_QIROAH_KOLOM_RINGKAS)
       .order('tanggal', { ascending: false })
       .limit(80),
     supabase
@@ -135,9 +136,7 @@ export async function muatAktivitasGuruTerbaru(
     const status = String(row.status || '').trim()
     pushAktivitas(hasil, {
       id: `qiroah:${row.id_qiroah}`,
-      student: row.nama_siswa
-        ? `${row.nama_siswa}${row.kelas ? ` · ${row.kelas}` : ''}`
-        : labelSiswa(row.id_siswa),
+      student: row.nama_siswa ? labelSiswa(row.id_siswa, row.nama_siswa) : labelSiswa(row.id_siswa),
       activity: `Qiroah ${capaian || 'setoran'}${status ? ` (${status})` : ''}`,
       type: 'Qiroah',
       waktu: parseWaktu(row.tanggal),

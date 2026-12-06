@@ -2,6 +2,7 @@ import { formatCapaianQiroah, parseCustomDate } from '@/lib/qiroah'
 import { kunciHariJakarta } from '@/lib/tahfidz'
 import { educationCalendar } from '@/lib/teacher-data'
 import { hariLiburSekolah } from '@/lib/jurnal'
+import { SETORAN_QIROAH_KOLOM_RINGKAS } from '@/lib/setoran-qiroah-query'
 import { supabase } from '@/lib/supabase'
 import { ambilBarisSiswa, type Siswa } from '@/lib/siswa'
 
@@ -178,8 +179,8 @@ export async function muatSetoranQiroah(
   const ids = Array.from(new Set(siswa.map((s) => String(s.id_siswa).trim()).filter(Boolean)))
   if (ids.length === 0) return []
 
-  const kolom =
-    'id_qiroah,id_siswa,nama_siswa,kelas,jilid,halaman,tanggal,unit,status'
+  const kolom = SETORAN_QIROAH_KOLOM_RINGKAS
+  const petaKelas = new Map(siswa.map((s) => [String(s.id_siswa).trim(), String(s.kelas || '').trim()]))
 
   let tanggalDari: string | undefined
   if (opsi?.bulan && /^\d{4}-\d{2}$/.test(opsi.bulan)) {
@@ -193,7 +194,7 @@ export async function muatSetoranQiroah(
       .from('setoran_qiroah')
       .select(kolom)
       .in('id_siswa', bagian)
-      .order('tanggal', { ascending: false, nullsFirst: false })
+      .order('tanggal', { ascending: false })
     if (tanggalDari) q = q.gte('tanggal', tanggalDari)
     return q.range(from, to)
   })
@@ -209,14 +210,20 @@ export async function muatSetoranQiroah(
         .from('setoran_qiroah')
         .select(kolom)
         .in('id_siswa', bagian)
-        .order('tanggal', { ascending: false, nullsFirst: false })
+        .order('tanggal', { ascending: false })
       if (tanggalDari) q = q.gte('tanggal', tanggalDari)
       return q.range(from, to)
     })
   }
 
+  const lengkapiKelas = (row: SetoranRingkas) => {
+    const id = String(row.id_siswa || '').trim()
+    const kelas = petaKelas.get(id)
+    return kelas ? { ...row, kelas } : row
+  }
+
   const peta = new Map<string, SetoranRingkas>()
-  const gabung = [...viaIds, ...viaNis] as SetoranRingkas[]
+  const gabung = [...viaIds, ...viaNis].map(lengkapiKelas) as SetoranRingkas[]
   for (const row of gabung) {
     const k = String(row.id_qiroah || `${row.id_siswa}|${row.tanggal}|${row.jilid}|${row.halaman}`)
     peta.set(k, row)

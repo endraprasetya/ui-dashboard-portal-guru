@@ -3,7 +3,7 @@ import { excludeAlumniSiswa, kanonNamaUnit, unitSama } from '@/lib/siswa'
 
 export type DataDiriSiswaRingkas = {
   nomor_induk_sekolah?: string | null
-  nisn?: string | null
+  nisn?: string | number | null
   nama_lengkap?: string | null
   kelas?: string | null
 }
@@ -30,6 +30,86 @@ function normalNama(nama: string) {
     .trim()
 }
 
+function normKelas(kelas: string) {
+  return teks(kelas).toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+function jarakEdit(a: string, b: string) {
+  const s = a.length
+  const t = b.length
+  if (!s) return t
+  if (!t) return s
+  const dp = new Array(t + 1)
+  for (let j = 0; j <= t; j++) dp[j] = j
+  for (let i = 1; i <= s; i++) {
+    let prev = dp[0]
+    dp[0] = i
+    for (let j = 1; j <= t; j++) {
+      const tmp = dp[j]
+      dp[j] =
+        a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1])
+      prev = tmp
+    }
+  }
+  return dp[t]
+}
+
+/** Cocokkan nama siswa ↔ `data_diri_siswa` (spasi, huruf besar, typo ringan). */
+export function namaCocokDataDiri(namaSiswa: string, namaDiri: string) {
+  const a = normalNama(namaSiswa)
+  const b = normalNama(namaDiri)
+  if (!a || !b) return false
+  if (a === b) return true
+  if (a.includes(b) || b.includes(a)) return true
+  const wa = a.split(' ').filter(Boolean)
+  const wb = b.split(' ').filter(Boolean)
+  if (wa[0] && wb[0] && wa[0] === wb[0]) {
+    if (wa.length === 1 || wb.length === 1) return true
+    const belakangSama = wa[wa.length - 1] === wb[wb.length - 1]
+    if (belakangSama) return true
+    if (wa[1] && wb[1] && jarakEdit(wa[1], wb[1]) <= 2) return true
+  }
+  return false
+}
+
+function nisnDariBaris(row?: DataDiriSiswaRingkas | null) {
+  if (!row || row.nisn == null || row.nisn === '') return ''
+  return normalkanNisn10(String(row.nisn))
+}
+
+function skorBarisDiri(row: DataDiriSiswaRingkas, nama?: string, kelas?: string) {
+  let skor = 0
+  if (nisnDariBaris(row)) skor += 20
+  if (nama && namaCocokDataDiri(nama, teks(row.nama_lengkap))) {
+    skor += 10
+    if (normalNama(nama) === normalNama(teks(row.nama_lengkap))) skor += 8
+  }
+  if (kelas && normKelas(kelas) === normKelas(teks(row.kelas))) skor += 6
+  return skor
+}
+
+function pilihBarisDiriTerbaik(
+  daftar: DataDiriSiswaRingkas[],
+  nama?: string,
+  kelas?: string,
+): DataDiriSiswaRingkas | null {
+  if (!daftar.length) return null
+  const kn = kelas ? normKelas(kelas) : ''
+  const saring = daftar.filter((row) => {
+    if (kn && normKelas(teks(row.kelas)) !== kn) return false
+    if (nama) return namaCocokDataDiri(nama, teks(row.nama_lengkap))
+    return true
+  })
+  const kandidat = saring.length ? saring : daftar
+  return [...kandidat].sort((a, b) => {
+    const d = skorBarisDiri(b, nama, kelas) - skorBarisDiri(a, nama, kelas)
+    if (d !== 0) return d
+    const na = Number(hanyaDigit(teks(a.nomor_induk_sekolah))) || 0
+    const nb = Number(hanyaDigit(teks(b.nomor_induk_sekolah))) || 0
+    return na - nb
+  })[0]
+}
+
 const KOLOM_DIRI = 'nama_lengkap,kelas,nomor_induk_sekolah,nisn'
 
 const NIS_PREFIX_DEFAULT = '2441'
@@ -40,27 +120,27 @@ function hanyaDigit(value: string) {
 
 /** NISN 10 digit (padding nol di depan bila kurang); kosong jika tidak ada digit. */
 export function normalkanNisn10(nisn?: string) {
-  const digit = hanyaDigit(teks(nisn))
+  const bersih = teks(String(nisn ?? '').replace(/\u00a0/g, ' '))
+  const digit = hanyaDigit(bersih)
   if (!digit) return ''
   if (digit.length > 10) return digit.slice(-10)
   return digit.padStart(10, '0')
 }
 
-/** Prefix NIS (mis. 2441) dari kolom NIS atau `nomor_induk_sekolah`. */
+/** Prefix NIS sekolah (mis. 2441) atau nomor induk per siswa (mis. 2027). */
 export function normalkanNis(nis?: string) {
   const mentah = teks(nis)
   if (!mentah) return NIS_PREFIX_DEFAULT
   if (mentah.includes('/')) {
     const awal = teks(mentah.split('/')[0])
     const digitAwal = hanyaDigit(awal)
-    if (digitAwal.length >= 4) return digitAwal.slice(0, 4)
+    if (digitAwal.length >= 4 && digitAwal.length <= 8) return digitAwal
     return awal || NIS_PREFIX_DEFAULT
   }
   const digit = hanyaDigit(mentah)
-  if (digit.length >= 4 && digit.length <= 6) return digit.slice(0, 4)
-  if (/^\d{4}$/.test(digit)) return digit
-  if (digit.length > 10) return digit.slice(0, 4)
-  return mentah.length <= 8 && digit ? digit : NIS_PREFIX_DEFAULT
+  if (digit.length >= 1 && digit.length <= 8) return digit
+  if (digit.length > 8) return digit.slice(0, 8)
+  return mentah
 }
 
 /**
@@ -90,10 +170,73 @@ export function formatTeksNisNisn(nis?: string, nisn?: string, _pemisah?: string
   return '-'
 }
 
-async function ambilBarisDataDiri(nilai: string, kolom: 'nomor_induk_sekolah' | 'nisn' = 'nomor_induk_sekolah') {
-  if (!teks(nilai)) return null
-  const { data } = await supabase.from('data_diri_siswa').select(KOLOM_DIRI).eq(kolom, nilai).limit(1).maybeSingle()
-  return (data as DataDiriSiswaRingkas | null) || null
+function kandidatNomorInduk(...nilai: (string | undefined)[]) {
+  const out: string[] = []
+  for (const mentah of nilai) {
+    const t = teks(mentah)
+    if (!t) continue
+    const digit = hanyaDigit(t)
+    if (digit && /^2441$/.test(digit) && digit.length <= 4) continue
+    for (const kandidat of [t, digit].filter(Boolean)) {
+      if (kandidat && !out.includes(kandidat)) out.push(kandidat)
+    }
+  }
+  return out
+}
+
+type KonteksCocokDiri = { nama?: string; kelas?: string }
+
+async function ambilBarisDataDiri(
+  nilai: string,
+  kolom: 'nomor_induk_sekolah' | 'nisn' = 'nomor_induk_sekolah',
+  konteks?: KonteksCocokDiri,
+) {
+  const kunci = teks(nilai)
+  if (!kunci) return null
+
+  if (kolom === 'nisn') {
+    const digit = hanyaDigit(kunci)
+    const angka = digit ? Number(digit) : NaN
+    const kunciNisn: (string | number)[] = [kunci]
+    if (digit) kunciNisn.push(digit, normalkanNisn10(digit))
+    if (Number.isFinite(angka)) kunciNisn.push(angka)
+    for (const k of [...new Set(kunciNisn)]) {
+      const { data } = await supabase.from('data_diri_siswa').select(KOLOM_DIRI).eq('nisn', k).limit(5)
+      const baris = pilihBarisDiriTerbaik((data || []) as DataDiriSiswaRingkas[], konteks?.nama, konteks?.kelas)
+      if (baris) return baris
+    }
+    return null
+  }
+
+  const { data: daftar, error } = await supabase
+    .from('data_diri_siswa')
+    .select(KOLOM_DIRI)
+    .eq('nomor_induk_sekolah', kunci)
+    .limit(20)
+  if (!error && daftar?.length) {
+    return pilihBarisDiriTerbaik(daftar as DataDiriSiswaRingkas[], konteks?.nama, konteks?.kelas)
+  }
+
+  const digit = hanyaDigit(kunci)
+  if (digit && digit !== kunci) {
+    const ulang = await supabase.from('data_diri_siswa').select(KOLOM_DIRI).eq('nomor_induk_sekolah', digit).limit(20)
+    if (ulang.data?.length) {
+      return pilihBarisDiriTerbaik(ulang.data as DataDiriSiswaRingkas[], konteks?.nama, konteks?.kelas)
+    }
+  }
+
+  if (kunci.length >= 3) {
+    const { data: longgar } = await supabase
+      .from('data_diri_siswa')
+      .select(KOLOM_DIRI)
+      .ilike('nomor_induk_sekolah', `${kunci.replace(/[%_]/g, '')}%`)
+      .limit(10)
+    const tepat = (longgar || []).filter(
+      (row) => hanyaDigit(teks(row.nomor_induk_sekolah)) === hanyaDigit(kunci),
+    ) as DataDiriSiswaRingkas[]
+    if (tepat.length) return pilihBarisDiriTerbaik(tepat, konteks?.nama, konteks?.kelas)
+  }
+  return null
 }
 
 async function ambilDataDiriNamaKelas(nama: string, kelas: string) {
@@ -108,15 +251,28 @@ async function ambilDataDiriNamaKelas(nama: string, kelas: string) {
     .limit(1)
     .maybeSingle()
   if (tepat) return tepat as DataDiriSiswaRingkas
+  const kn = normKelas(k)
+  const kataAwal = n.split(/\s+/)[0] || n
   const { data: daftar } = await supabase
     .from('data_diri_siswa')
     .select(KOLOM_DIRI)
     .eq('kelas', k)
-    .ilike('nama_lengkap', n)
-    .limit(5)
-  const target = normalNama(n)
-  const cocok = (daftar || []).find((row) => normalNama(teks(row.nama_lengkap)) === target)
-  return (cocok as DataDiriSiswaRingkas | undefined) || null
+    .ilike('nama_lengkap', `%${kataAwal.replace(/[%_]/g, '')}%`)
+    .limit(40)
+  if (daftar?.length) {
+    const pilih = pilihBarisDiriTerbaik(daftar as DataDiriSiswaRingkas[], n, k)
+    if (pilih) return pilih
+  }
+  const { data: longgarKelas } = await supabase
+    .from('data_diri_siswa')
+    .select(KOLOM_DIRI)
+    .ilike('nama_lengkap', `%${kataAwal.replace(/[%_]/g, '')}%`)
+    .limit(40)
+  return pilihBarisDiriTerbaik(
+    (longgarKelas || []).filter((row) => normKelas(teks(row.kelas)) === kn) as DataDiriSiswaRingkas[],
+    n,
+    k,
+  )
 }
 
 async function ambilDataDiriNamaFuzzy(nama: string) {
@@ -130,27 +286,30 @@ async function ambilDataDiriNamaFuzzy(nama: string) {
     .select(KOLOM_DIRI)
     .ilike('nama_lengkap', `%${kataPertama}%`)
     .limit(25)
-  const target = normalNama(n)
-  const cocok = (daftar || []).find((row) => normalNama(teks(row.nama_lengkap)) === target)
-  if (cocok) return cocok as DataDiriSiswaRingkas
-  return (
-    (daftar || []).find((row) => {
-      const kandidat = normalNama(teks(row.nama_lengkap))
-      return kandidat.includes(target) || target.includes(kandidat)
-    }) as DataDiriSiswaRingkas | undefined
-  ) || null
+  return pilihBarisDiriTerbaik((daftar || []) as DataDiriSiswaRingkas[], n)
 }
 
 async function ambilNisnDariSiswa(idSiswa: string) {
   const id = teks(idSiswa)
   if (!id) return { nis: '', nisn: '' }
-  const { data, error } = await supabase.from('siswa').select('nis,nisn').eq('id_siswa', id).maybeSingle()
-  if (error && /nisn|column|schema cache/i.test(error.message || '')) {
-    const { data: tanpaNisn } = await supabase.from('siswa').select('nis').eq('id_siswa', id).maybeSingle()
-    return { nis: teks(tanpaNisn?.nis), nisn: '' }
-  }
-  const baris = data as { nis?: string; nisn?: string } | null
-  return { nis: teks(baris?.nis), nisn: teks(baris?.nisn) }
+  const { data } = await supabase.from('siswa').select('nis').eq('id_siswa', id).maybeSingle()
+  const baris = data as { nis?: string } | null
+  return { nis: teks(baris?.nis), nisn: '' }
+}
+
+function nisUntukCetak(input: {
+  nisSiswa?: string
+  dariSiswa?: string
+  nomorIndukDiri?: string
+  idSiswa?: string
+}) {
+  const dariDiri = teks(input.nomorIndukDiri)
+  const kandidat = [input.nisSiswa, input.dariSiswa, input.idSiswa].map(teks).filter(Boolean)
+  const nonGenerik = kandidat.find((n) => {
+    const d = hanyaDigit(n)
+    return d && d !== '2441'
+  })
+  return dariDiri || nonGenerik || kandidat[0] || NIS_PREFIX_DEFAULT
 }
 
 /**
@@ -170,29 +329,33 @@ export async function resolveIdentitasSiswaCetak(input: {
   const nisnHint = teks(input.nisn)
 
   const dariSiswa = id ? await ambilNisnDariSiswa(id) : { nis: '', nisn: '' }
+  const konteks: KonteksCocokDiri = { nama, kelas }
 
   let diri: DataDiriSiswaRingkas | null = null
-  const nomorCoba = [nisSiswa, dariSiswa.nis, id].filter((nilai, indeks, daftar) => teks(nilai) && daftar.indexOf(nilai) === indeks)
-  for (const nomor of nomorCoba) {
-    const baris = await ambilBarisDataDiri(nomor, 'nomor_induk_sekolah')
+  if (nama && kelas) diri = await ambilDataDiriNamaKelas(nama, kelas)
+  if (!diri && (nisnHint || dariSiswa.nisn)) {
+    diri = await ambilBarisDataDiri(nisnHint || dariSiswa.nisn, 'nisn', konteks)
+  }
+  for (const nomor of kandidatNomorInduk(nisSiswa, dariSiswa.nis, id)) {
+    const baris = await ambilBarisDataDiri(nomor, 'nomor_induk_sekolah', konteks)
     if (baris) {
       diri = baris
-      break
+      if (nisnDariBaris(baris)) break
     }
   }
-  if (!diri && (nisnHint || dariSiswa.nisn)) {
-    diri = await ambilBarisDataDiri(nisnHint || dariSiswa.nisn, 'nisn')
-  }
-  if (!diri) diri = await ambilDataDiriNamaKelas(nama, kelas)
-  if (!diri) diri = await ambilDataDiriNamaFuzzy(nama)
+  if (!diri && nama) diri = await ambilDataDiriNamaFuzzy(nama)
 
-  const nis = nisSiswa || dariSiswa.nis || teks(diri?.nomor_induk_sekolah) || NIS_PREFIX_DEFAULT
-  const nisn = teks(diri?.nisn) || nisnHint || dariSiswa.nisn
-  const nisn10 = normalkanNisn10(nisn)
+  const nis = nisUntukCetak({
+    nisSiswa,
+    dariSiswa: dariSiswa.nis,
+    nomorIndukDiri: teks(diri?.nomor_induk_sekolah),
+    idSiswa: id,
+  })
+  const nisn10 = nisnDariBaris(diri) || normalkanNisn10(nisnHint || dariSiswa.nisn)
 
   return {
     nis: normalkanNis(nis),
-    nisn: nisn10 || nisn,
+    nisn: nisn10,
   }
 }
 
