@@ -159,7 +159,16 @@ async function ambilHeaderCetak(id: string, asesmen: string, tahunAjaran: string
 
   let query = supabase.from(TABEL_HEADER_RAPOR).select(kolomLengkap).eq('id_siswa', id)
   if (asesmen) query = query.eq('jenis_asesmen', asesmen)
-  const lengkap = await query.order('updated_at', { ascending: false }).limit(5)
+  let lengkap = await query.order('updated_at', { ascending: false }).limit(5)
+  if (asesmen && !lengkap.error && !(lengkap.data || []).length) {
+    lengkap = await supabase
+      .from(TABEL_HEADER_RAPOR)
+      .select(kolomLengkap)
+      .eq('id_siswa', id)
+      .ilike('jenis_asesmen', `%${asesmen.replace(/[%_]/g, '')}%`)
+      .order('updated_at', { ascending: false })
+      .limit(5)
+  }
   if (!lengkap.error) {
     const rows = (lengkap.data || []) as Array<{
       tahun_ajaran?: string

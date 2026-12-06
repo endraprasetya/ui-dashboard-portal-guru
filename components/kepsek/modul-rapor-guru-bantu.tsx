@@ -14,6 +14,7 @@ import { todayInputValue } from '@/lib/jurnal'
 import { formatTanggalID } from '@/lib/guru-bantu/utils'
 import {
   PILIHAN_ASESMEN_RAPOR_HQ,
+  daftarPemeriksaanHqLengkap,
   hitungPemantauanRaporHq,
   type KodeAsesmenRaporHq,
 } from '@/lib/kepsek-rapor-hq'
@@ -31,7 +32,14 @@ import { PratinjauRaporHqKepsek } from '@/components/kepsek/pratinjau-rapor-hq'
 import { BadgeJenisCatatanHq, BadgeLolosPemeriksaan } from '@/components/badge-pemeriksaan-hq'
 import { CatatanPemeriksaHq } from '@/components/catatan-pemeriksa-hq'
 import { RiwayatWaktuPemeriksaanHq } from '@/components/riwayat-waktu-hq'
-import { adalahKelasPutraHq, adalahKelasPutriHq, daftarKelasHq, kelasTampilHq, NAMA_PEMERIKSA_HQ_CADANGAN } from '@/lib/pemeriksa-hq'
+import {
+  adalahKelasPutraHq,
+  daftarKelasHq,
+  kelasCocokHq,
+  kelasTampilHq,
+  kelompokKelasHq,
+  NAMA_PEMERIKSA_HQ_CADANGAN,
+} from '@/lib/pemeriksa-hq'
 import { supabase } from '@/lib/supabase'
 
 function BadgeStatus({ teks }: { teks: string }) {
@@ -116,9 +124,7 @@ export function ModalRaporHq({
     setGalatCatatan(false)
     muatKirimRaporHq().then(async (hasil) => {
       if (batal) return
-      const daftar = hasil.data
-        .filter((row) => row.tahunAjaran === tahunAjaran && row.semester === semester && row.asesmen === asesmen)
-        .sort((a, b) => a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.namaSiswa.localeCompare(b.namaSiswa, 'id'))
+      const daftar = await daftarPemeriksaanHqLengkap(laporan.raporHqMentah, asesmen, hasil.data)
       const lengkap = await lengkapiTampilanKirim(daftar)
       if (batal) return
       setMasuk(lengkap)
@@ -132,7 +138,7 @@ export function ModalRaporHq({
     return () => {
       batal = true
     }
-  }, [asesmen, tahunAjaran, semester, penyegar])
+  }, [asesmen, tahunAjaran, semester, penyegar, laporan.raporHqMentah])
 
   useEffect(() => {
     const kanal = supabase
@@ -154,19 +160,20 @@ export function ModalRaporHq({
     }
   }, [])
 
-  const kelasOpsi = useMemo(() => daftarKelasHq(masuk.map((row) => row.kelas)), [masuk])
+  const kelasOpsi = useMemo(
+    () => daftarKelasHq([...masuk.map((row) => row.kelas), ...baris.map((row) => row.kelas)]),
+    [masuk, baris],
+  )
   const kelasAktif = kelasOpsi.includes(kelasSaring) ? kelasSaring : 'semua'
-  const cocokKelas = (row: KirimRaporHq) => kelasAktif === 'semua' || kelasTampilHq(row.kelas) === kelasAktif
+  const cocokKelas = (row: KirimRaporHq) => kelasCocokHq(row.kelas, kelasAktif)
   const cocokStatus = (row: KirimRaporHq) => {
     if (statusSaring === 'lolos') return sudahDiperiksa(row)
     if (statusSaring === 'belum') return !sudahDiperiksa(row)
     return true
   }
-  const penilaianPutra = useMemo(
-    () => masuk.filter((row) => adalahKelasPutraHq(row.kelas) || !adalahKelasPutriHq(row.kelas)),
-    [masuk],
-  )
-  const penilaianPutri = useMemo(() => masuk.filter((row) => adalahKelasPutriHq(row.kelas)), [masuk])
+  const penilaianPutra = useMemo(() => masuk.filter((row) => kelompokKelasHq(row.kelas) === 'putra'), [masuk])
+  const penilaianPutri = useMemo(() => masuk.filter((row) => kelompokKelasHq(row.kelas) === 'putri'), [masuk])
+  const filterKelasPutra = kelasAktif !== 'semua' && adalahKelasPutraHq(kelasAktif)
   const putraTabel = penilaianPutra.filter((row) => cocokKelas(row) && cocokStatus(row))
   const putriKelas = penilaianPutri.filter(cocokKelas)
   const putriTabel = putriKelas.filter(cocokStatus)
@@ -244,7 +251,7 @@ export function ModalRaporHq({
             {baris.map((row, indeks) => (
               <tr key={`${row.namaGuru}-${row.kelas}-${indeks}`}>
                 <td className="border-b p-2 font-bold">{row.namaGuru}</td>
-                <td className="border-b p-2">{row.kelas}</td>
+                <td className="border-b p-2">{kelasTampilHq(row.kelas) || row.kelas}</td>
                 <td className="border-b p-2 tabular-nums">
                   {row.siswaMasuk}/{row.siswaTotal}
                 </td>
@@ -400,9 +407,19 @@ export function ModalRaporHq({
             <section className="rounded-xl border border-violet-200 bg-violet-50/60 p-3">
               <h4 className="text-sm font-extrabold text-violet-950">Ringkasan pemeriksaan Ustadzah Ambar</h4>
               <p className="mt-1 text-xs leading-relaxed text-violet-950">
-                {kelasAktif === 'semua' ? 'Siswa putri kelas C dan D.' : `Kelas ${kelasAktif}.`} {putriKelas.length}{' '}
-                penilaian: <strong>{putriSiapCetak}</strong> siap cetak · <strong>{putriRevisi}</strong> revisi ·{' '}
-                <strong>{putriBelum}</strong> menunggu pemeriksaan. Pemeriksa: Ustadzah Ambar.
+                {filterKelasPutra ? (
+                  <>
+                    Filter <strong>{kelasAktif}</strong> adalah kelas putra (A/B). Pemeriksaan siswa putra dilakukan di
+                    tabel atas oleh Kepala Sekolah; bagian ini hanya untuk siswa putri kelas C dan D.
+                  </>
+                ) : (
+                  <>
+                    {kelasAktif === 'semua' ? 'Siswa putri kelas C dan D.' : `Kelas ${kelasAktif}.`}{' '}
+                    {putriKelas.length} penilaian: <strong>{putriSiapCetak}</strong> siap cetak ·{' '}
+                    <strong>{putriRevisi}</strong> revisi · <strong>{putriBelum}</strong> menunggu pemeriksaan.
+                  </>
+                )}{' '}
+                Pemeriksa putri: Ustadzah Ambar.
               </p>
               {putriTabel.length === 0 ? (
                 <p className="mt-3 text-sm text-violet-950">

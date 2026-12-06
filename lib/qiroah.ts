@@ -294,6 +294,7 @@ export function normalKelas(kelas?: string) {
   return String(kelas || '')
     .toUpperCase()
     .replace(/KELAS/g, '')
+    .replace(/\([^)]*\)/g, '')
     .replace(/[^A-Z0-9]/g, '')
 }
 

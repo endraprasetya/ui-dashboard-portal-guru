@@ -21,6 +21,18 @@ function teks(nilai: unknown) {
   return String(nilai ?? '').trim()
 }
 
+function kodeAsesmenRaporHq(teks: string) {
+  const k = String(teks || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+  if (k.includes('ASTS II') || k.includes('ASTS 2') || k.includes('TENGAH SEMESTER II')) return 'ASTS II'
+  if (k.includes('ASTS I') || k.includes('ASTS 1') || k.includes('TENGAH SEMESTER I') || k === 'ASTS') return 'ASTS I'
+  if (k === 'ASAT' || k.includes('AKHIR TAHUN')) return 'ASAT'
+  if (k === 'ASAS' || k.includes('AKHIR SEMESTER')) return 'ASAS'
+  return k
+}
+
 function teksRole(nilai: unknown) {
   if (Array.isArray(nilai)) return nilai.map((item) => teks(item)).join(' ')
   const mentah = teks(nilai)
@@ -109,15 +121,26 @@ export function bolehEditCatatanRaporHq(
 }
 
 export function kelasTampilHq(kelas?: string | null) {
-  const teks = String(kelas || '').trim()
-  const batas = teks.lastIndexOf('::')
-  return (batas >= 0 ? teks.slice(batas + 2) : teks).trim()
+  const mentah = String(kelas || '').trim()
+  const batas = mentah.lastIndexOf('::')
+  const tanpaSufiks = (batas >= 0 ? mentah.slice(batas + 2) : mentah).trim()
+  const padat = normalKelas(tanpaSufiks)
+  const cocok = padat.match(/^(\d+)([ABCD])$/)
+  if (cocok) return `${cocok[1]}${cocok[2]}`
+  return tanpaSufiks
 }
 
 export function daftarKelasHq(kelas: Array<string | null | undefined>) {
   return [...new Set(kelas.map((item) => kelasTampilHq(item)).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'id', { numeric: true }),
   )
+}
+
+/** Cocokkan filter kelas HQ (1A, 2C, dst.) setelah normalisasi. */
+export function kelasCocokHq(kelasBaris?: string | null, filterKelas?: string | null) {
+  const filter = kelasTampilHq(filterKelas)
+  if (!filter || filter === 'semua') return true
+  return kelasTampilHq(kelasBaris) === filter
 }
 
 export function adalahSiswaPutriNogosari(siswa: { kelas?: string | null; unit?: string | null }) {
@@ -220,7 +243,7 @@ export async function muatPenilaianPutriHq(asesmen?: string) {
     .filter((row) => {
       if (row.tahunAjaran && row.tahunAjaran !== tahunAjaran) return false
       if (row.semester && row.semester !== semester) return false
-      if (asesmen && row.asesmen !== asesmen) return false
+      if (asesmen && kodeAsesmenRaporHq(row.asesmen) !== kodeAsesmenRaporHq(asesmen)) return false
       const milik = petaSiswa.get(row.idSiswa)
       if (milik) return adalahSiswaPutriNogosari(milik)
       return adalahKelasPutriHq(row.kelas)

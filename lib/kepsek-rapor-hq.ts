@@ -2,8 +2,8 @@ import { supabase } from '@/lib/supabase'
 import { TABEL_HEADER_RAPOR, periodeAjaranSekarang } from '@/lib/rapor-tahfidz-nilai'
 import { adalahKepalaSekolah } from '@/lib/kepala-sekolah'
 import { normalKelas, teacherDisplayName } from '@/lib/qiroah'
-import { muatKirimRaporHq, type JenisCatatanPemeriksaHq } from '@/lib/rapor-hq-kirim'
-import { adalahKelasPutriHq } from '@/lib/pemeriksa-hq'
+import { muatKirimRaporHq, type JenisCatatanPemeriksaHq, type KirimRaporHq } from '@/lib/rapor-hq-kirim'
+import { adalahKelasPutriHq, kelasTampilHq } from '@/lib/pemeriksa-hq'
 import { kanonNamaUnit, unitSama } from '@/lib/siswa'
 
 export const PILIHAN_ASESMEN_RAPOR_HQ = [
@@ -65,7 +65,7 @@ export type SiswaBinaanUnit = {
   id_pembimbing?: string | null
 }
 
-function normalAsesmen(teks: string) {
+export function normalAsesmen(teks: string) {
   const k = String(teks || '')
     .trim()
     .toUpperCase()
@@ -75,6 +75,10 @@ function normalAsesmen(teks: string) {
   if (k === 'ASAT' || k.includes('AKHIR TAHUN')) return 'ASAT'
   if (k === 'ASAS' || k.includes('AKHIR SEMESTER')) return 'ASAS'
   return k
+}
+
+export function asesmenSama(asesmenA: string, asesmenB: string) {
+  return normalAsesmen(asesmenA) === normalAsesmen(asesmenB)
 }
 
 function sudahMenyetorkan(nilai: number | null | undefined) {
@@ -156,6 +160,130 @@ export function ringkasanPemeriksaanHqKiriman(mentah: DataMentahRaporHq, asesmen
     hqMenungguPeriksa: milik.filter((row) => !row.diperiksaHq).length,
     putriMenungguPeriksa: milik.filter((row) => !row.diperiksaHq && putri(row)).length,
   }
+}
+
+/**
+ * Gabungkan kiriman guru (hq_kirim) dengan siswa yang nilainya sudah masuk di header rapor
+ * agar kelas termasuk 1A tampil di filter & daftar pemeriksaan Kepsek.
+ */
+function kelasKanonicalHq(
+  id: string,
+  meta: Map<string, { kelas: string; namaGuru: string; guruId: string }>,
+  kirimanMentah: Map<string, KirimanRaporHqMentah>,
+  petaNama: Map<string, { nama: string; kelas: string }>,
+  kelasKirim?: string,
+) {
+  const m = meta.get(id)
+  const km = kirimanMentah.get(id)
+  const sn = petaNama.get(id)
+  const kandidat = [m?.kelas, sn?.kelas, kelasTampilHq(km?.kelas), kelasTampilHq(kelasKirim)]
+  for (const item of kandidat) {
+    const tampil = kelasTampilHq(item)
+    if (tampil && /^(\d+)([ABCD])$/i.test(normalKelas(tampil))) return tampil
+  }
+  return kelasTampilHq(m?.kelas) || kelasTampilHq(sn?.kelas) || kelasTampilHq(km?.kelas) || kelasTampilHq(kelasKirim) || ''
+}
+
+export async function daftarPemeriksaanHqLengkap(
+  mentah: DataMentahRaporHq,
+  asesmen: KodeAsesmenRaporHq,
+  dariKirim: KirimRaporHq[],
+): Promise<KirimRaporHq[]> {
+  const { tahunAjaran, semester } = mentah
+  const ids = kumpulanSiswaMasuk(mentah, asesmen)
+
+  const meta = new Map<string, { kelas: string; namaGuru: string; guruId: string }>()
+  for (const blok of mentah.guruKelas) {
+    const kelas = kelasTampilHq(blok.kelas) || blok.kelas
+    for (const id of blok.idSiswa) {
+      if (!ids.has(id)) continue
+      if (!meta.has(id)) meta.set(id, { kelas, namaGuru: blok.namaGuru, guruId: blok.guruId })
+    }
+  }
+
+  const kirimanMentah = new Map<string, KirimanRaporHqMentah>()
+  for (const row of mentah.kiriman || []) {
+    if (!asesmenSama(row.asesmen, asesmen) || !ids.has(row.idSiswa)) continue
+    kirimanMentah.set(row.idSiswa, row)
+  }
+
+  const petaNama = new Map<string, { nama: string; kelas: string }>()
+  if (ids.size > 0) {
+    const semuaId = [...ids]
+    const ukuran = 80
+    for (let i = 0; i < semuaId.length; i += ukuran) {
+      const bagian = semuaId.slice(i, i + ukuran)
+      const { data } = await supabase.from('siswa').select('id_siswa,nama_siswa,kelas').in('id_siswa', bagian)
+      for (const baris of data || []) {
+        petaNama.set(String(baris.id_siswa), {
+          nama: String(baris.nama_siswa || '').trim(),
+          kelas: kelasTampilHq(String(baris.kelas || '')),
+        })
+      }
+    }
+  }
+
+  const peta = new Map<string, KirimRaporHq>()
+
+  for (const row of dariKirim) {
+    if (row.tahunAjaran !== tahunAjaran || row.semester !== semester) continue
+    if (!asesmenSama(row.asesmen, asesmen)) continue
+    if (!ids.has(row.idSiswa)) continue
+    const kelas = kelasKanonicalHq(row.idSiswa, meta, kirimanMentah, petaNama, row.kelas)
+    peta.set(row.idSiswa, {
+      ...row,
+      asesmen,
+      kelas,
+      namaGuru: row.namaGuru || meta.get(row.idSiswa)?.namaGuru || row.namaGuru,
+      idGuru: row.idGuru || meta.get(row.idSiswa)?.guruId || row.idGuru,
+      namaSiswa: row.namaSiswa || petaNama.get(row.idSiswa)?.nama || row.namaSiswa,
+    })
+  }
+
+  for (const id of ids) {
+    if (peta.has(id)) {
+      const row = peta.get(id)!
+      const kelas = kelasKanonicalHq(id, meta, kirimanMentah, petaNama, row.kelas)
+      if (kelas && kelas !== row.kelas) peta.set(id, { ...row, kelas })
+      continue
+    }
+    const m = meta.get(id)
+    const km = kirimanMentah.get(id)
+    const sn = petaNama.get(id)
+    const diperiksa = Boolean(km?.diperiksaHq)
+    const kelas = kelasKanonicalHq(id, meta, kirimanMentah, petaNama, km?.kelas)
+    peta.set(id, {
+      idSiswa: id,
+      namaSiswa: sn?.nama || id,
+      kelas,
+      asesmen,
+      tahunAjaran,
+      semester,
+      idGuru: m?.guruId || '',
+      namaGuru: m?.namaGuru || '',
+      materi: '',
+      nilaiAkhir: null,
+      predikat: '',
+      status: 'Terkirim',
+      catatanRevisi: '',
+      jenisCatatan: km?.jenisCatatan || '',
+      dikirimPada: '',
+      diajukanPada: '',
+      riwayatWaktu: [],
+      diperbaruiPada: '',
+      statusPemeriksa: diperiksa ? 'Diperiksa' : 'Belum',
+      pemeriksaId: '',
+      pemeriksaNama: km?.pemeriksaNama || '',
+      diperiksaPada: km?.diperiksaPada || '',
+      catatanOleh: '',
+      catatanOlehId: '',
+      catatanPada: '',
+    })
+  }
+
+  return [...peta.values()].sort(
+    (a, b) => a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.namaSiswa.localeCompare(b.namaSiswa, 'id'),
+  )
 }
 
 export function ringkasPemantauanRaporHq(

@@ -115,6 +115,18 @@ function angkaAtauNull(nilai: unknown) {
   return Number.isFinite(n) ? n : null
 }
 
+function kodeAsesmenHq(teks: string) {
+  const k = String(teks || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+  if (k.includes('ASTS II') || k.includes('ASTS 2') || k.includes('TENGAH SEMESTER II')) return 'ASTS II'
+  if (k.includes('ASTS I') || k.includes('ASTS 1') || k.includes('TENGAH SEMESTER I') || k === 'ASTS') return 'ASTS I'
+  if (k === 'ASAT' || k.includes('AKHIR TAHUN')) return 'ASAT'
+  if (k === 'ASAS' || k.includes('AKHIR SEMESTER')) return 'ASAS'
+  return k
+}
+
 const JENIS_RIWAYAT_WAKTU = new Set<JenisRiwayatWaktuHq>(['pengajuan', 'selesai_diperiksa', 'kirim_ulang'])
 const URUTAN_RIWAYAT_WAKTU: Record<JenisRiwayatWaktuHq, number> = {
   pengajuan: 0,
@@ -283,13 +295,25 @@ async function muatPetaNilai(daftar: Pick<KirimRaporHq, 'idSiswa' | 'asesmen' | 
       .in('id_siswa', bagian)
     if (error) return peta
     for (const row of data || []) {
-      peta.set([row.id_siswa, row.jenis_asesmen, row.tahun_ajaran, row.semester].join('|'), {
+      const isi = {
         nilaiAkhir: angkaAtauNull(row.nilai_akhir),
         predikat: String(row.predikat || ''),
-      })
+      }
+      const kode = kodeAsesmenHq(String(row.jenis_asesmen || ''))
+      const kunci = [row.id_siswa, row.tahun_ajaran, row.semester].join('|')
+      peta.set(`${kunci}|${kode}`, isi)
+      peta.set([row.id_siswa, row.jenis_asesmen, row.tahun_ajaran, row.semester].join('|'), isi)
     }
   }
   return peta
+}
+
+function ambilNilaiHeader(peta: Map<string, { nilaiAkhir: number | null; predikat: string }>, row: KirimRaporHq) {
+  const kode = kodeAsesmenHq(row.asesmen)
+  return (
+    peta.get([row.idSiswa, row.asesmen, row.tahunAjaran, row.semester].join('|')) ||
+    peta.get(`${[row.idSiswa, row.tahunAjaran, row.semester].join('|')}|${kode}`)
+  )
 }
 
 async function muatPetaMateri(idSiswa: string[]) {
@@ -318,7 +342,7 @@ export async function lengkapiTampilanKirim(daftar: KirimRaporHq[]) {
   if (daftar.length === 0) return []
   const [materi, nilai] = await Promise.all([muatPetaMateri(daftar.map((row) => row.idSiswa)), muatPetaNilai(daftar)])
   return daftar.map((row) => {
-    const hidup = nilai.get([row.idSiswa, row.asesmen, row.tahunAjaran, row.semester].join('|'))
+    const hidup = ambilNilaiHeader(nilai, row)
     return {
       ...row,
       materi: materi.get(`${row.idSiswa}|${row.asesmen}`) || row.materi,
@@ -473,31 +497,49 @@ export async function simpanCatatanRevisiRaporHq(
   const kunci = kunciKirimRaporHq(baris)
   const peta = new Map(dokumen.daftar.map((row) => [kunciKirimRaporHq(row), row]))
   const lama = peta.get(kunci)
-  if (!lama) return { error: 'Data kiriman tidak ditemukan.' }
   const sekarang = new Date().toISOString()
   const revisi = mode === 'revisi'
-  const namaPenulis = penulis?.nama?.trim() || lama.catatanOleh || 'Pemeriksa'
+  const dasar: KirimRaporHq =
+    lama ||
+    ({
+      ...baris,
+      dikirimPada: sekarang,
+      diajukanPada: sekarang,
+      diperbaruiPada: sekarang,
+      status: 'Terkirim',
+      catatanRevisi: baris.catatanRevisi || '',
+      jenisCatatan: baris.jenisCatatan || '',
+      riwayatWaktu: baris.riwayatWaktu?.length ? baris.riwayatWaktu : [{ jenis: 'pengajuan', pada: sekarang }],
+      statusPemeriksa: 'Belum',
+      pemeriksaId: '',
+      pemeriksaNama: '',
+      diperiksaPada: '',
+      catatanOleh: '',
+      catatanOlehId: '',
+      catatanPada: '',
+    } as KirimRaporHq)
+  const namaPenulis = penulis?.nama?.trim() || dasar.catatanOleh || 'Pemeriksa'
   const isi: KirimRaporHq = {
-    ...lama,
-    materi: baris.materi || lama.materi,
-    nilaiAkhir: baris.nilaiAkhir ?? lama.nilaiAkhir,
-    predikat: baris.predikat || lama.predikat,
+    ...dasar,
+    materi: baris.materi || dasar.materi,
+    nilaiAkhir: baris.nilaiAkhir ?? dasar.nilaiAkhir,
+    predikat: baris.predikat || dasar.predikat,
     catatanRevisi: teks,
     jenisCatatan: mode,
     catatanOleh: namaPenulis,
-    catatanOlehId: penulis?.id?.trim() || lama.catatanOlehId || '',
+    catatanOlehId: penulis?.id?.trim() || dasar.catatanOlehId || '',
     catatanPada: sekarang,
     status: revisi ? 'Revisi' : 'Terkirim',
-    diajukanPada: lama.diajukanPada || lama.dikirimPada,
-    riwayatWaktu: riwayatSetelahDiperiksa(lama, sekarang),
+    diajukanPada: dasar.diajukanPada || dasar.dikirimPada || sekarang,
+    riwayatWaktu: riwayatSetelahDiperiksa(dasar, sekarang),
     statusPemeriksa: 'Diperiksa',
-    pemeriksaId: penulis?.id?.trim() || lama.pemeriksaId || '',
+    pemeriksaId: penulis?.id?.trim() || dasar.pemeriksaId || '',
     pemeriksaNama: namaPenulis,
     diperiksaPada: sekarang,
     diperbaruiPada: sekarang,
   }
   peta.set(kunci, isi)
-  const galat = await simpanDokumenKirim([...peta.values()], lama.idGuru)
+  const galat = await simpanDokumenKirim([...peta.values()], isi.idGuru || dasar.idGuru)
   if (galat) return { error: galat }
   void (async () => {
     await siarkanRevisiRaporHq(isi.idGuru)
