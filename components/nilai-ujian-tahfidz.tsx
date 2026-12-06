@@ -17,16 +17,16 @@ import {
   MIN_NILAI_KELANCAN,
   MIN_NILAI_TAJWID,
   PEMBAGI_NILAI_AKHIR,
-  nilaiKelancaranDariKesalahan,
   nilaiRaporTahfidz,
   nilaiSurah,
-  nilaiTajwidOtomatis,
+  sinkronHitunganBarisUjian,
   ringkasanBobotKelancaran,
   ringkasanBobotTajwid,
   uraianKelancaran,
   uraianTajwid,
   uraianNilaiSurah,
   predikatNilai,
+  bacaCadanganNilaiTarget,
   pulihkanNilaiTarget,
   tulisCadanganNilaiTarget,
   type MateriNilaiUjian,
@@ -205,7 +205,7 @@ export function NilaiUjianTahfidz({
           narasiDraf?.capaianTarget ??
           draf?.payloadTarget?.capaianTarget ??
           '',
-        cadangan: null,
+        cadangan: bacaCadanganNilaiTarget(target.idSiswa, target.asesmen),
       })
       if (!targetDiubah.current) {
         setCapaianTarget(pulih.capaianTarget)
@@ -339,8 +339,12 @@ export function NilaiUjianTahfidz({
   }, [baris, nilaiTarget])
 
   const ubah = (index: number, patch: Partial<NilaiSurahUjian>) => {
-    setBaris((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+    setBaris((current) =>
+      current.map((row, i) => (i === index ? sinkronHitunganBarisUjian({ ...row, ...patch }) : row)),
+    )
   }
+
+  const nilaiKesalahanInput = (nilai: number | '') => (nilai === '' ? '' : nilai)
 
   const galatMateri = () => {
     if (baris.length === 0) return 'Pilih minimal satu surah untuk materi ujian.'
@@ -591,13 +595,12 @@ export function NilaiUjianTahfidz({
                       <input
                         type="number"
                         min={0}
-                        value={row.kesalahanKelancaran}
+                        value={nilaiKesalahanInput(row.kesalahanKelancaran)}
                         onChange={(event) => {
-                          const salah = event.target.value === '' ? '' : Number(event.target.value)
-                          ubah(index, {
-                            kesalahanKelancaran: salah,
-                            nilaiKelancaran: nilaiKelancaranDariKesalahan(row.namaSurat, salah),
-                          })
+                          const mentah = event.target.value
+                          const salah = mentah === '' ? '' : Number(mentah)
+                          if (mentah !== '' && !Number.isFinite(salah)) return
+                          ubah(index, { kesalahanKelancaran: salah })
                         }}
                         className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
                       />
@@ -643,19 +646,12 @@ export function NilaiUjianTahfidz({
                           <input
                             type="number"
                             min={0}
-                            value={row[field]}
+                            value={nilaiKesalahanInput(row[field])}
                             onChange={(event) => {
-                              const salah = event.target.value === '' ? '' : Number(event.target.value)
-                              const berikutnya = { ...row, [field]: salah }
-                              ubah(index, {
-                                [field]: salah,
-                                nilaiTajwid: nilaiTajwidOtomatis(
-                                  row.namaSurat,
-                                  berikutnya.kesalahanMad,
-                                  berikutnya.kesalahanDengung,
-                                  berikutnya.kesalahanMakhraj,
-                                ),
-                              })
+                              const mentah = event.target.value
+                              const salah = mentah === '' ? '' : Number(mentah)
+                              if (mentah !== '' && !Number.isFinite(salah)) return
+                              ubah(index, { [field]: salah })
                             }}
                             className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
                           />

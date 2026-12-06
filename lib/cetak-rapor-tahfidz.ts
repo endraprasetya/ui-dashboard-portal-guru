@@ -9,10 +9,10 @@ import {
   TABEL_DETAIL_RAPOR,
   TABEL_HEADER_RAPOR,
   formatKelasRapor,
-  bacaNilaiTargetTersemat,
   gabungNilaiTargetHeader,
   judulAsesmenTahfidz,
   nilaiRaporTahfidz,
+  nilaiTargetDariHeaderBaris,
   nilaiRataRataSurah,
   nilaiSurah,
   tampilkanCapaianTarget,
@@ -42,6 +42,7 @@ export function denganPenandatanganSesi<T extends { siswa: { pembimbing: string;
     if (!user || peran.includes('kepala')) return data
     const nama = normalisasiGelarNama(String(user.nama_lengkap || user.nama || '').trim())
     if (!nama) return data
+    if (String(data.siswa.pembimbing || '').trim()) return data
     return {
       ...data,
       siswa: {
@@ -112,10 +113,10 @@ function angka(value: unknown) {
  */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
 
-/** Tinggi baris/kotak tabel surah saat rapor cetak 1 halaman (px, setara CSS). */
-export const TINGGI_BARIS_TABEL_SURAH_PX = 20
+/** Tinggi baris/kotak tabel surah (px, setara CSS cetak). */
+export const TINGGI_BARIS_TABEL_SURAH_PX = 25
 
-/** Tinggi baris/kotak tabel surah saat rapor cetak 2 halaman (px, setara CSS). */
+/** Sama untuk layout dua halaman agar konsisten. */
 export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX = 25
 
 /** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
@@ -177,8 +178,17 @@ async function ambilHeaderCetak(id: string, asesmen: string, tahunAjaran: string
   let cadangan = supabase.from(TABEL_HEADER_RAPOR).select(kolomDasar).eq('id_siswa', id)
   if (asesmen) cadangan = cadangan.eq('jenis_asesmen', asesmen)
   const { data } = await cadangan.order('updated_at', { ascending: false }).limit(5)
-  const rows = data || []
-  return rows.find((row) => row.tahun_ajaran === tahunAjaran && row.semester === semester) || rows[0] || null
+  const rows = (data || []) as Array<{
+    tahun_ajaran?: string
+    semester?: string
+    capaian_target?: unknown
+    updated_at?: string | null
+    [key: string]: unknown
+  }>
+  const utama = rows.find((row) => row.tahun_ajaran === tahunAjaran && row.semester === semester) || rows[0] || null
+  if (!utama) return null
+  const targetGabung = gabungNilaiTargetHeader(rows)
+  return targetGabung !== '' ? { ...utama, nilai_target: targetGabung } : utama
 }
 
 export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string): Promise<DataCetakRaporTahfidz | null> {
@@ -296,10 +306,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
   baris.sort((a, b) => Number(b.nomorSurat || 0) - Number(a.nomorSurat || 0))
 
   const nilaiRataRata = nilaiRataRataSurah(baris.map((row) => row.nilaiSurat))
-  const mentahTarget = header && 'nilai_target' in header ? header.nilai_target : null
-  const angkaTargetHeader = mentahTarget == null || mentahTarget === '' ? NaN : Number(mentahTarget)
-  const dariNarasi = bacaNilaiTargetTersemat(header?.capaian_target)
-  const nilaiTarget = Number.isFinite(angkaTargetHeader) ? angkaTargetHeader : dariNarasi === '' ? null : dariNarasi
+  const nilaiTarget = nilaiTargetDariHeaderBaris(header)
   const nilaiRapor = nilaiRaporTahfidz(nilaiRataRata, nilaiTarget)
   const predikatDariRapor = nilaiRapor != null ? predikatNilai(nilaiRapor) : ''
   const capaianTarget = tampilkanCapaianTarget(teksNarasi(header?.capaian_target))

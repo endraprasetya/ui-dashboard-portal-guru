@@ -188,10 +188,12 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     y += jarakSurahCatatan
   }
 
+  const marginHalaman2 = () => marginAtasLanjutanCetakMm(duaHalaman, true)
+
   for (const item of potonganCatatan) {
-    if (y + item.tinggi > batasBawah) {
+    if (!pindahHalaman && y + item.tinggi > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
-      y = 14
+      y = marginHalaman2()
     }
     pdf.setFont('times', 'bold')
     pdf.rect(kiri, y, 52, item.tinggi)
@@ -202,9 +204,9 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     y += item.tinggi
   }
 
-  if (y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
+  if (!pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
     pdf.addPage([210, 330], 'portrait')
-    y = 14
+    y = marginHalaman2()
   } else {
     y += jarakCatatanTtd
   }
@@ -214,12 +216,14 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const xKanan = 155
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama) || '........................'
   const namaPengampu = normalisasiGelarNama(siswa.pembimbing) || '........................'
-  pdf.text(tempatTanggalPengesahanRaporHq(data.lokasi), xKanan, y, { align: 'center' })
-  y += 5
+  const tempatTanggal = tempatTanggalPengesahanRaporHq(data.lokasi)
+  const labelPembimbing = labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing)
   pdf.text('Mengetahui,', xKiri, y, { align: 'center' })
-  pdf.text(labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing), xKanan, y, { align: 'center' })
+  pdf.text(tempatTanggal, xKanan, y, { align: 'center' })
   y += 5
   pdf.text('Kepala Sekolah', xKiri, y, { align: 'center' })
+  pdf.text(labelPembimbing, xKanan, y, { align: 'center' })
+  y += 5
   y += 18
   pdf.setFont('times', 'bold')
   pdf.text(namaKepsek, xKiri, y, { align: 'center' })

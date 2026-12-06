@@ -69,17 +69,12 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     border: 1px solid #000;
     padding: 0 3px;
     vertical-align: middle;
-    height: 20px;
-    min-height: 20px;
+    height: 25px;
+    min-height: 25px;
     box-sizing: border-box;
     line-height: 1.2;
   }
   .lembar-rapor .tabel-nilai thead th { background: #d9d9d9; font-weight: 700; text-align: center; }
-  .lembar-rapor-dua-halaman .tabel-nilai th,
-  .lembar-rapor-dua-halaman .tabel-nilai td {
-    height: 25px;
-    min-height: 25px;
-  }
   .lembar-rapor .tabel-catatan { font-size: 12pt; line-height: 1.5; }
   .lembar-rapor .tabel-catatan th,
   .lembar-rapor .tabel-catatan td {
@@ -96,10 +91,13 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
   .nama-arab { font-family: var(--font-amiri), "Times New Roman", serif; font-size: 12pt; line-height: 1.2; }
   .ttd-rapor td { border: none !important; text-align: center; vertical-align: top; width: 50%; padding: 0 4px; }
   .ttd-rapor .ruang { height: 18mm; }
-  .blok-penutup-rapor,
+  .blok-penutup-rapor {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
   .blok-tanda-tangan { break-inside: avoid; page-break-inside: avoid; }
-  .jarak-surah-catatan { margin-top: 6mm !important; }
-  .jarak-catatan-ttd { margin-top: 8mm !important; padding-top: 2mm; }
+  .jarak-surah-catatan { margin-top: 8mm !important; }
+  .jarak-catatan-ttd { margin-top: 10mm !important; padding-top: 3mm; }
   .catatan-cetak { display: none; }
   .catatan-layar { display: block; width: 100%; line-height: 1.5; }
   .hanya-cetak-rapor { display: none !important; }
@@ -112,30 +110,45 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     .lembar-rapor {
       box-shadow: none !important;
       margin: 0 auto !important;
-      min-height: auto !important;
+      min-height: 0 !important;
+      height: auto !important;
       max-width: none !important;
       padding: 14mm 16mm !important;
       font-size: 12pt !important;
       line-height: 1.5 !important;
-      page-break-after: always;
+      break-after: auto !important;
+      page-break-after: auto !important;
       background: #fff !important;
     }
-    .lembar-rapor:last-child { page-break-after: auto; }
-    .blok-penutup-rapor,
-    .blok-penutup-rapor .tabel-catatan,
-    .blok-penutup-rapor .tabel-catatan tr,
-    .blok-penutup-rapor .tabel-catatan th,
-    .blok-penutup-rapor .tabel-catatan td,
-    .blok-tanda-tangan,
-    .ttd-rapor,
-    .ttd-rapor tr,
-    .ttd-rapor td {
+    .lembar-massal .lembar-rapor {
+      break-after: page;
+      page-break-after: always;
+    }
+    .lembar-massal .lembar-rapor:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+    .lembar-rapor .tabel-nilai tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      break-after: auto;
+      page-break-after: auto;
+    }
+    .lembar-rapor .tabel-nilai th,
+    .lembar-rapor .tabel-nilai td {
+      height: 25px !important;
+      min-height: 25px !important;
+      max-height: 25px !important;
+    }
+    .blok-tanda-tangan {
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .penutup-halaman-baru {
       break-before: page;
       page-break-before: always;
+      break-inside: auto;
+      page-break-inside: auto;
     }
     .lembar-rapor-dua-halaman .penutup-halaman-baru {
       padding-top: 25.4mm;
@@ -374,7 +387,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
   const namaSekolah = siswa.unit
     ? `SD ISLAM TERPADU AL MADINAH ${siswa.unit.toUpperCase()}`
     : 'SD ISLAM TERPADU AL MADINAH'
-  const nisNisn = formatTeksNisNisn(siswa.nis, siswa.nisn, ' / ')
+  const nisNisn = formatTeksNisNisn(siswa.nis, siswa.nisn)
   const tempatTanggal = tempatTanggalPengesahanRaporHq(data.lokasi)
   const labelPengampu = labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing)
 

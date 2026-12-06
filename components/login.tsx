@@ -46,13 +46,23 @@ export function Login({
 
       if (error) {
         const pesan = error.message || ''
-        const barisKosong = error.code === 'PGRST116' || /JSON object requested/i.test(pesan)
+        const kode = String((error as { code?: string }).code || '')
+        const barisKosong = kode === 'PGRST116' || /JSON object requested/i.test(pesan)
+        const dbLokal =
+          kode === 'DB_ERROR' ||
+          kode === 'DB_HTTP_ERROR' ||
+          kode === 'MAINTENANCE' ||
+          /Variabel DB_HOST|DB_USER|DB_NAME|ECONNREFUSED|Access denied|ETIMEDOUT|ENOTFOUND|pemeliharaan/i.test(pesan)
         setErrorMsg(
           barisKosong
             ? 'Username atau password tidak sesuai. Jika akun baru ditambahkan, pastikan data user sudah tersimpan di database.'
-            : /Invalid API key|JWT/i.test(pesan)
-              ? 'Koneksi database gagal. Periksa konfigurasi Supabase.'
-              : 'Tidak dapat memeriksa akun saat ini. Silakan coba lagi.',
+            : dbLokal
+              ? kode === 'MAINTENANCE' || /pemeliharaan/i.test(pesan)
+                ? 'Aplikasi dalam mode pemeliharaan. Set MAINTENANCE_MODE=false di .env.local lalu restart dev server.'
+                : 'Koneksi database gagal di localhost. Isi DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, dan NEXT_PUBLIC_APP_URL=http://localhost:3000 di .env.local (salin dari Environment Variables di Vercel).'
+              : /Invalid API key|JWT/i.test(pesan)
+                ? 'Koneksi penyimpanan Supabase gagal. Periksa NEXT_PUBLIC_SUPABASE_URL/KEY (login memakai MySQL via /api/db).'
+                : 'Tidak dapat memeriksa akun saat ini. Silakan coba lagi.',
         )
         return
       }
@@ -75,8 +85,13 @@ export function Login({
 
       localStorage.setItem('user_session', JSON.stringify(userData))
       onLoginSuccess(userData)
-    } catch {
-      setErrorMsg('Terjadi kesalahan koneksi sistem.')
+    } catch (err) {
+      const pesan = err instanceof Error ? err.message : ''
+      setErrorMsg(
+        /Failed to fetch|NetworkError|ECONNREFUSED/i.test(pesan)
+          ? 'Tidak dapat menjangkau server (/api/db). Pastikan npm run dev aktif dan NEXT_PUBLIC_APP_URL=http://localhost:3000.'
+          : 'Terjadi kesalahan koneksi sistem.',
+      )
     } finally {
       setLoading(false)
     }

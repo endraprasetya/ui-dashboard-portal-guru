@@ -72,6 +72,18 @@ function angka(value: unknown): number | '' {
   return Number.isFinite(n) ? n : ''
 }
 
+/** Baca kolom atau payload `nilai_target`; abaikan placeholder "0-100" dan non-angka. */
+export function normalisasiNilaiTargetDariDb(value: unknown): number | '' {
+  if (value === '' || value == null) return ''
+  if (typeof value === 'string') {
+    const t = value.trim()
+    if (!t || /^0\s*-\s*100$/i.test(t)) return ''
+  }
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  return n
+}
+
 /** Termasuk 0; hanya kosong/null/non-angka yang dianggap belum diisi. */
 export function nilaiTargetKosong(value: number | '' | null | undefined): boolean {
   if (value === '' || value == null) return true
@@ -91,6 +103,23 @@ export function periodeAjaranSekarang(tanggal = new Date()) {
 
 export function nilaiKelancaranDariKesalahan(namaSurat: string, jumlah: number | '') {
   return nilaiKelancaranDariKesalahanSurah(namaSurat, jumlah)
+}
+
+/** Hitung ulang kelancaran & tajwid otomatis bila jumlah kesalahan terisi (termasuk angka 0). */
+export function sinkronHitunganBarisUjian(row: NilaiSurahUjian): NilaiSurahUjian {
+  const next = { ...row }
+  if (next.kesalahanKelancaran !== '') {
+    next.nilaiKelancaran = nilaiKelancaranDariKesalahan(next.namaSurat, next.kesalahanKelancaran)
+  }
+  if (next.kesalahanMad !== '' && next.kesalahanDengung !== '' && next.kesalahanMakhraj !== '') {
+    next.nilaiTajwid = nilaiTajwidOtomatis(
+      next.namaSurat,
+      next.kesalahanMad,
+      next.kesalahanDengung,
+      next.kesalahanMakhraj,
+    )
+  }
+  return next
 }
 
 export function clampNilaiKelancaran(nilai: number) {
@@ -198,13 +227,19 @@ export function pulihkanNilaiTarget(opsi: {
   cadangan: CadanganNilaiTarget | null
 }) {
   const capaianBasis = String(opsi.capaianBasis || '')
-  const angkaBasis = opsi.dariBasis === '' || opsi.dariBasis == null ? null : Number(opsi.dariBasis)
-  const capaianTarget = capaianBasis || opsi.cadangan?.capaianTarget || ''
-  if (angkaBasis != null && Number.isFinite(angkaBasis)) {
-    return { nilaiTarget: angkaBasis, capaianTarget }
+  const angkaBasis: number | '' =
+    opsi.dariBasis === '' || opsi.dariBasis == null ? '' : normalisasiNilaiTargetDariDb(opsi.dariBasis)
+  const capaianTarget =
+    tampilkanCapaianTarget(capaianBasis) || opsi.cadangan?.capaianTarget || ''
+  if (angkaBasis !== '') {
+    return { nilaiTarget: angkaBasis, capaianTarget: capaianTarget || capaianBasis }
   }
   if (opsi.cadangan && Number.isFinite(opsi.cadangan.nilaiTarget)) {
     return { nilaiTarget: opsi.cadangan.nilaiTarget, capaianTarget }
+  }
+  const dariNarasi = bacaNilaiTargetTersemat(capaianBasis)
+  if (dariNarasi !== '') {
+    return { nilaiTarget: dariNarasi, capaianTarget: capaianTarget || tampilkanCapaianTarget(capaianBasis) }
   }
   return { nilaiTarget: '' as number | '', capaianTarget }
 }
@@ -286,6 +321,17 @@ export function bacaNilaiTargetTersemat(capaian: unknown): number | '' {
   return Number.isFinite(n) ? n : ''
 }
 
+/** Nilai target dari baris header (kolom + penanda di `capaian_target`). */
+export function nilaiTargetDariHeaderBaris(
+  header: { nilai_target?: unknown; capaian_target?: unknown } | null | undefined,
+): number | null {
+  if (!header) return null
+  const dariKolom = normalisasiNilaiTargetDariDb('nilai_target' in header ? header.nilai_target : null)
+  if (dariKolom !== '') return dariKolom
+  const dariNarasi = bacaNilaiTargetTersemat(header.capaian_target)
+  return dariNarasi === '' ? null : dariNarasi
+}
+
 /** Sisipkan angka target ke narasi yang sudah ada, agar tetap terbaca walau kolom `nilai_target` belum ada. */
 export function sematkanNilaiTargetDiNarasi(capaian: unknown, nilai: number | null) {
   const bersih = tampilkanCapaianTarget(capaian)
@@ -349,11 +395,13 @@ function urutHeaderTerbaru<T extends { updated_at?: string | null; nilai_akhir?:
 
 /** Ambil nilai target tersimpan terbaru dari satu atau banyak baris header (duplikat periode). */
 export function gabungNilaiTargetHeader(
-  baris: Array<{ nilai_target?: unknown; updated_at?: string | null }>,
+  baris: Array<{ nilai_target?: unknown; capaian_target?: unknown; updated_at?: string | null }>,
 ): number | '' {
   for (const row of urutHeaderTerbaru(baris)) {
-    const n = angka(row.nilai_target)
+    const n = normalisasiNilaiTargetDariDb(row.nilai_target)
     if (n !== '') return n
+    const dariNarasi = bacaNilaiTargetTersemat(row.capaian_target)
+    if (dariNarasi !== '') return dariNarasi
   }
   return ''
 }
@@ -414,7 +462,7 @@ export async function fetchNilaiUjianTahfidz(idSiswa: string, jenisAsesmen: stri
   const capaianTargetHeader =
     urutHeaderTerbaru(headerSemua).find((row) => String(row.capaian_target || '').trim())?.capaian_target ||
     header.capaian_target
-  const dariKolom = nilaiTargetGabung !== '' ? nilaiTargetGabung : angka(header.nilai_target)
+  const dariKolom = nilaiTargetGabung !== '' ? nilaiTargetGabung : normalisasiNilaiTargetDariDb(header.nilai_target)
   const nilaiTarget = dariKolom !== '' ? dariKolom : bacaNilaiTargetTersemat(capaianTargetHeader)
 
   return {
@@ -431,25 +479,26 @@ export async function fetchNilaiUjianTahfidz(idSiswa: string, jenisAsesmen: stri
       motivasi: String(header.motivasi || ''),
       nilaiTarget,
     } satisfies HeaderRaporTahfidz,
-    detail: detailHeader.map((row) => ({
-      namaSurat: String(row.nama_surat || ''),
-      rentangAyat: String(row.rentang_ayat || ''),
-      kesalahanKelancaran: angka(row.kesalahan_kelancaran),
-      nilaiKelancaran: angka(row.nilai_kelancaran),
-      kesalahanMad: angka(row.kesalahan_mad),
-      kesalahanDengung: angka(row.kesalahan_dengung),
-      kesalahanMakhraj: angka(row.kesalahan_makhraj),
-      nilaiTajwid: angka(row.nilai_tajwid),
-      nilaiAdab: angka(row.nilai_adab),
-    })),
+    detail: detailHeader.map((row) =>
+      sinkronHitunganBarisUjian({
+        namaSurat: String(row.nama_surat || ''),
+        rentangAyat: String(row.rentang_ayat || ''),
+        kesalahanKelancaran: angka(row.kesalahan_kelancaran),
+        nilaiKelancaran: angka(row.nilai_kelancaran),
+        kesalahanMad: angka(row.kesalahan_mad),
+        kesalahanDengung: angka(row.kesalahan_dengung),
+        kesalahanMakhraj: angka(row.kesalahan_makhraj),
+        nilaiTajwid: angka(row.nilai_tajwid),
+        nilaiAdab: angka(row.nilai_adab),
+      }),
+    ),
     error: null,
   }
 }
 
 function angkaAtauKosong(value: unknown) {
-  if (value === '' || value == null) return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
+  const n = normalisasiNilaiTargetDariDb(value)
+  return n === '' ? null : n
 }
 
 export async function simpanNilaiUjianTahfidz(payload: {

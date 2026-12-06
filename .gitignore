@@ -8,6 +8,12 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 
 # Environment variables
+.env
+.env.*
+!.env.example
+migration-scripts/
+
+# Legacy local env
 .env*.local
 
 # Common ignores
