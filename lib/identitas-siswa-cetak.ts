@@ -447,10 +447,11 @@ export async function resolveNoAbsenSiswaCetak(input: {
   const id = teks(input.idSiswa)
   const kelas = teks(input.kelas)
   const namaBaris = teks(input.baris?.nama_siswa)
+  const nisBaris = teks(input.baris?.nis) || id
   const pakaiResmi = kelasPakaiUrutanAbsenResmi(kelas)
 
   if (pakaiResmi && namaBaris) {
-    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas)
+    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas, nisBaris)
     if (dariResmi) return dariResmi
   }
 
@@ -459,8 +460,9 @@ export async function resolveNoAbsenSiswaCetak(input: {
     if (daftar.length) {
       const barisKelas = daftar.find((row) => teks(row.id_siswa) === id)
       const nama = teks(barisKelas?.nama_siswa) || namaBaris
+      const nis = teks(barisKelas?.nis) || nisBaris
       if (pakaiResmi && nama) {
-        const dariResmi = nomorAbsenResmiUntukNama(nama, kelas)
+        const dariResmi = nomorAbsenResmiUntukNama(nama, kelas, nis)
         if (dariResmi) return dariResmi
       }
       if (!pakaiResmi) {
@@ -473,7 +475,7 @@ export async function resolveNoAbsenSiswaCetak(input: {
   if (!pakaiResmi) return noAbsenDariBarisSiswa(input.baris)
 
   if (namaBaris) {
-    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas)
+    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas, nisBaris)
     if (dariResmi) return dariResmi
   }
   return ''

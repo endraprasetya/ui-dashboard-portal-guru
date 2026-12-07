@@ -1,4 +1,5 @@
 import { normalKelas } from '@/lib/qiroah'
+import { URUTAN_ABSEN_PUTRA, type EntriAbsenResmi } from '@/lib/urutan-absen-kelas-data'
 
 export type BarisSiswaMin = {
   id_siswa?: string | null
@@ -11,8 +12,8 @@ export type BarisSiswaMin = {
   catatan?: string | null
 }
 
-/** Nomor urut resmi per kelas (Nogosari putri A/B/C/D). Murid pindah tidak ada di daftar ini. */
-export const URUTAN_ABSEN_RESMI: Record<string, readonly string[]> = {
+/** Nomor urut resmi kelas putri (C/D). Kelas putra (A/B) di `urutan-absen-kelas-data.ts`. */
+const URUTAN_ABSEN_PUTRI: Record<string, readonly string[]> = {
   '2C': [
     'Adiba Shakila Aulia Rahmawan',
     'Afifah Al Keysa',
@@ -204,7 +205,7 @@ export const URUTAN_ABSEN_RESMI: Record<string, readonly string[]> = {
   ],
 }
 
-const NIS_MURID_PINDAH = new Set(['1831'])
+const NIS_MURID_PINDAH = new Set(['1831', '1891'])
 
 const NAMA_MURID_PINDAH = new Set(
   [
@@ -212,8 +213,26 @@ const NAMA_MURID_PINDAH = new Set(
     'Almayra Rusdiana Padma Winata',
     'Firzanah Aira Aathifah',
     'Khumaira Wardatu Shaliha',
+    'Afif Abqari Rajendra',
   ].map((nama) => normalNamaCocok(nama)),
 )
+
+/** Gabungan nama per kelas (kompatibilitas ekspor). */
+export const URUTAN_ABSEN_RESMI: Record<string, readonly string[]> = {
+  ...URUTAN_ABSEN_PUTRI,
+  ...Object.fromEntries(
+    Object.entries(URUTAN_ABSEN_PUTRA).map(([kelas, entri]) => [kelas, entri.map((item) => item.nama)]),
+  ),
+}
+
+function entriAbsenKelas(kelas?: string | null): readonly EntriAbsenResmi[] {
+  const k = kunciKelasAbsen(kelas)
+  const putra = URUTAN_ABSEN_PUTRA[k]
+  if (putra) return putra
+  const putri = URUTAN_ABSEN_PUTRI[k]
+  if (putri) return putri.map((nama) => ({ nama }))
+  return []
+}
 
 export function kunciKelasAbsen(kelas?: string | null) {
   return normalKelas(String(kelas || ''))
@@ -230,11 +249,15 @@ export function normalNamaCocok(nama?: string | null) {
 
 function namaSamaUrutanResmi(a: string, b: string) {
   if (a === b) return true
+  const kataA = a.split(/\s+/).filter((k) => k.length > 0)
+  const kataB = b.split(/\s+/).filter((k) => k.length > 0)
+  if (kataA.length === 1 && kataB.length > 1) return false
+  if (kataB.length === 1 && kataA.length > 1) return false
   if (a.length >= 8 && b.length >= 8 && (a.includes(b) || b.includes(a))) return true
-  const kataA = a.split(/\s+/).filter((k) => k.length > 1)
-  const kataB = b.split(/\s+/).filter((k) => k.length > 1)
-  if (kataA.length >= 2 && kataB.length >= 2 && kataA[0] === kataB[0] && kataA[1] === kataB[1]) return true
-  if (kataA.length >= 2 && kataB.length >= 2 && kataA[0] === kataB[0] && kataA[kataA.length - 1] === kataB[kataB.length - 1]) {
+  const panjangA = kataA.filter((k) => k.length > 1)
+  const panjangB = kataB.filter((k) => k.length > 1)
+  if (panjangA.length >= 2 && panjangB.length >= 2 && panjangA[0] === panjangB[0] && panjangA[1] === panjangB[1]) return true
+  if (panjangA.length >= 2 && panjangB.length >= 2 && panjangA[0] === panjangB[0] && panjangA[panjangA.length - 1] === panjangB[panjangB.length - 1]) {
     return true
   }
   return false
@@ -267,11 +290,13 @@ export function adalahMuridPindah(row?: BarisSiswaMin | null) {
       namaUpper.includes('MUTHOHIROTUN') ||
       namaUpper.includes('ALMAYRA') ||
       namaUpper.includes('FIRZANAH') ||
-      namaUpper.includes('KHUMAIRA')
+      namaUpper.includes('KHUMAIRA') ||
+      namaUpper.includes('AFIF ABQARI')
     ) {
       return true
     }
   }
+  if (nis === '1891' && normalNamaCocok(row.nama_siswa) === 'muhammad') return true
   return false
 }
 
@@ -280,37 +305,45 @@ export function saringMuridAktif<T extends BarisSiswaMin>(daftar: T[], tampilkan
   return daftar.filter((row) => !adalahMuridPindah(row))
 }
 
-export function indeksUrutanAbsenResmi(nama: string, kelas: string) {
-  const kunci = kunciKelasAbsen(kelas)
-  const daftar = URUTAN_ABSEN_RESMI[kunci]
-  if (!daftar?.length) return -1
+export function indeksUrutanAbsenResmi(nama: string, kelas: string, nis?: string | null) {
+  const daftar = entriAbsenKelas(kelas)
+  if (!daftar.length) return -1
+  const nisNorm = String(nis || '').trim()
+  if (nisNorm) {
+    for (let i = 0; i < daftar.length; i++) {
+      if (daftar[i].nis && daftar[i].nis === nisNorm) return i
+    }
+  }
   const n = normalNamaCocok(nama)
   for (let i = 0; i < daftar.length; i++) {
-    if (namaSamaUrutanResmi(n, normalNamaCocok(daftar[i]))) return i
+    if (namaSamaUrutanResmi(n, normalNamaCocok(daftar[i].nama))) return i
   }
   return -1
 }
 
 export function kelasPakaiUrutanAbsenResmi(kelas?: string | null) {
-  return Boolean(URUTAN_ABSEN_RESMI[kunciKelasAbsen(kelas)])
+  return entriAbsenKelas(kelas).length > 0
 }
 
 /** Nomor absen tetap dari daftar resmi (1..N), tidak bergeser jika murid pindah/tidak ada di DB. */
-export function nomorAbsenResmiUntukNama(nama?: string | null, kelas?: string | null) {
-  const idx = indeksUrutanAbsenResmi(String(nama || ''), String(kelas || ''))
+export function nomorAbsenResmiUntukNama(nama?: string | null, kelas?: string | null, nis?: string | null) {
+  const idx = indeksUrutanAbsenResmi(String(nama || ''), String(kelas || ''), nis)
   return idx >= 0 ? String(idx + 1) : ''
+}
+
+export function nomorAbsenResmiUntukBaris(row: BarisSiswaMin) {
+  return nomorAbsenResmiUntukNama(row.nama_siswa, row.kelas, nisDariBaris(row))
 }
 
 /** Urutkan siswa satu kelas: nomor absen resmi, lalu abjad Indonesia. */
 export function urutkanSiswaAbsenResmi<T extends BarisSiswaMin>(daftar: T[], kelas: string): T[] {
-  const k = kunciKelasAbsen(kelas)
-  const punyaResmi = Boolean(URUTAN_ABSEN_RESMI[k])
+  const punyaResmi = kelasPakaiUrutanAbsenResmi(kelas)
   return [...daftar].sort((a, b) => {
     if (!punyaResmi) {
       return String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''), 'id')
     }
-    const ia = indeksUrutanAbsenResmi(String(a.nama_siswa || ''), kelas)
-    const ib = indeksUrutanAbsenResmi(String(b.nama_siswa || ''), kelas)
+    const ia = indeksUrutanAbsenResmi(String(a.nama_siswa || ''), kelas, nisDariBaris(a))
+    const ib = indeksUrutanAbsenResmi(String(b.nama_siswa || ''), kelas, nisDariBaris(b))
     const ta = ia >= 0 ? ia : 9999
     const tb = ib >= 0 ? ib : 9999
     if (ta !== tb) return ta - tb
@@ -340,8 +373,8 @@ export function siapkanDaftarSiswaModulAktif<T extends BarisSiswaMin>(
   return gabung.sort(
     (a, b) =>
       String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) ||
-      indeksUrutanAbsenResmi(String(a.nama_siswa || ''), String(a.kelas || '')) -
-        indeksUrutanAbsenResmi(String(b.nama_siswa || ''), String(b.kelas || '')) ||
+      indeksUrutanAbsenResmi(String(a.nama_siswa || ''), String(a.kelas || ''), nisDariBaris(a)) -
+        indeksUrutanAbsenResmi(String(b.nama_siswa || ''), String(b.kelas || ''), nisDariBaris(b)) ||
       String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''), 'id'),
   )
 }
@@ -349,8 +382,8 @@ export function siapkanDaftarSiswaModulAktif<T extends BarisSiswaMin>(
 export function bandingkanSiswaAbsenResmi(a: BarisSiswaMin, b: BarisSiswaMin) {
   const ka = String(a.kelas || '')
   const kb = String(b.kelas || '')
-  const ua = indeksUrutanAbsenResmi(String(a.nama_siswa || ''), ka)
-  const ub = indeksUrutanAbsenResmi(String(b.nama_siswa || ''), kb)
+  const ua = indeksUrutanAbsenResmi(String(a.nama_siswa || ''), ka, nisDariBaris(a))
+  const ub = indeksUrutanAbsenResmi(String(b.nama_siswa || ''), kb, nisDariBaris(b))
   if (ka === kb && kelasPakaiUrutanAbsenResmi(ka) && ua >= 0 && ub >= 0) return ua - ub
   if (ka !== kb) return ka.localeCompare(kb, 'id', { numeric: true })
   return String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''), 'id')
