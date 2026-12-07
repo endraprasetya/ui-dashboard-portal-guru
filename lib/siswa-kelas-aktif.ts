@@ -176,7 +176,7 @@ const URUTAN_ABSEN_PUTRI: Record<string, readonly string[]> = {
   '6C': [
     'ADIBA ZAHRA PUTRI EFFRINA',
     'AFIQAH INARA PUTRI',
-    "'AISYAH",
+    'AISYAH',
     'ALMIRA RANIA RAHMI',
     "ASMA' AMIRA ZAHRANI",
     'ASMA DHIYA FAIZAH',
@@ -242,7 +242,8 @@ export function normalNamaCocok(nama?: string | null) {
   return String(nama || '')
     .toLowerCase()
     .replace(/[`´’]/g, "'")
-    .replace(/[^a-z0-9'\s]/g, ' ')
+    .replace(/["']/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
