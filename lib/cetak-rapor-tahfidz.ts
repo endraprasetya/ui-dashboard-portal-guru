@@ -2,6 +2,8 @@ import { labelPembimbingDariDaftarPeran, labelPembimbingDariRole, roleDariSesiPe
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { resolveIdentitasSiswaCetak, resolveNoAbsenSiswaCetak } from '@/lib/identitas-siswa-cetak'
+import { normNamaPembimbing } from '@/lib/niy-pembimbing'
+import { daftarPembimbing } from '@/lib/siswa'
 import { supabase } from '@/lib/supabase'
 import { namaSuratArab } from '@/lib/surah-arab'
 import { fetchAllSurah, cariSurah } from '@/lib/surah'
@@ -122,25 +124,164 @@ export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX = 25
 /** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
 export const MARGIN_ATAS_HALAMAN_2_MM = 25.4
 
-export function penutupRaporHalamanBerikutnya(kelas: string, jumlahSurah: number) {
+/** Tinggi isi kira-kira yang masih muat satu lembar folio (330 mm) termasuk header, tabel, catatan, dan TTD. */
+const BATAS_TINGGI_SATU_HALAMAN_MM = 298
+
+export function tingkatKelasRaporHq(kelas?: string | null) {
   const sumber = String(kelas || '').trim()
-  const tingkat = Number(sumber.match(/^(\d+)/)?.[1] ?? sumber.match(/kelas\s*(\d+)/i)?.[1])
-  return tingkat === 1 || jumlahSurah > BATAS_SURAH_LAYOUT_PADAT
+  const angka = Number(
+    sumber.match(/^(\d+)/)?.[1] ??
+      sumber.match(/kelas\s*(\d+)/i)?.[1] ??
+      sumber.match(/^(\d+)\s*\(/)?.[1] ??
+      NaN,
+  )
+  return Number.isFinite(angka) ? angka : 0
+}
+
+/** Kelas 3–6: cetak Print wajib satu halaman (tanpa page break sebelum catatan/TTD). */
+export function raporHqWajibSatuHalamanCetak(kelas?: string | null) {
+  const tingkat = tingkatKelasRaporHq(kelas)
+  return tingkat >= 3 && tingkat <= 6
+}
+
+export type NarasiPenutupRaporHq = {
+  capaianKompetensi?: string
+  capaianTarget?: string
+  motivasi?: string
+}
+
+function perkiraanTinggiPenutupRaporMm(narasi?: NarasiPenutupRaporHq) {
+  const tinggiBarisNarasi = 6.35
+  const tinggiKotakMin = 12
+  let total = 12
+  for (const isi of [narasi?.capaianKompetensi, narasi?.capaianTarget, narasi?.motivasi]) {
+    const panjang = String(isi || '-').trim().length
+    const baris = Math.max(1, Math.ceil(panjang / 62))
+    total += Math.max(tinggiKotakMin, 5 + baris * tinggiBarisNarasi)
+  }
+  total += 16 + 46
+  return total
+}
+
+export function perkiraanTinggiRaporMm(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
+  const tinggiBaris = tinggiBarisTabelSurahMm()
+  const barisTabel = Math.max(jumlahSurah, 1) + 4
+  return 55 + 14 + barisTabel * tinggiBaris + perkiraanTinggiPenutupRaporMm(narasi)
+}
+
+/**
+ * Penutup (catatan + TTD) pindah ke halaman 2:
+ * - Kelas 3–6: tidak pernah (layout kompak cetak).
+ * - Kelas 1–2: hanya bila perkiraan konten tidak muat satu lembar atau surah sangat banyak.
+ */
+export function penutupRaporHalamanBerikutnya(
+  kelas: string,
+  jumlahSurah: number,
+  narasi?: NarasiPenutupRaporHq,
+) {
+  if (raporHqWajibSatuHalamanCetak(kelas)) return false
+  const tingkat = tingkatKelasRaporHq(kelas)
+  if (tingkat === 1 || tingkat === 2) {
+    if (jumlahSurah > BATAS_SURAH_LAYOUT_PADAT) return true
+    return perkiraanTinggiRaporMm(jumlahSurah, narasi) > BATAS_TINGGI_SATU_HALAMAN_MM
+  }
+  if (jumlahSurah > BATAS_SURAH_LAYOUT_PADAT) return true
+  return perkiraanTinggiRaporMm(jumlahSurah, narasi) > BATAS_TINGGI_SATU_HALAMAN_MM
 }
 
 /** Rapor HQ yang dicetak dua halaman (penutup di halaman 2); layout 1 halaman tidak pakai ini. */
-export function raporHqCetakDuaHalaman(kelas: string, jumlahSurah: number) {
-  return penutupRaporHalamanBerikutnya(kelas, jumlahSurah)
+export function raporHqCetakDuaHalaman(kelas: string, jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
+  return penutupRaporHalamanBerikutnya(kelas, jumlahSurah, narasi)
 }
 
-export function tinggiBarisTabelSurahMm(duaHalaman: boolean) {
-  const px = duaHalaman ? TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX : TINGGI_BARIS_TABEL_SURAH_PX
-  return (px * 25.4) / 96
+export function tinggiBarisTabelSurahMm(kelas?: string | null) {
+  if (raporHqWajibSatuHalamanCetak(kelas)) return (20 / 72) * 25.4
+  return (25 / 72) * 25.4
 }
 
-export function marginAtasLanjutanCetakMm(duaHalaman: boolean, untukPenutupHalaman2: boolean) {
-  if (duaHalaman && untukPenutupHalaman2) return MARGIN_ATAS_HALAMAN_2_MM
+export function marginAtasLanjutanCetakMm(penutupDiHalamanBerikutnya: boolean) {
+  if (penutupDiHalamanBerikutnya) return MARGIN_ATAS_HALAMAN_2_MM
   return 14
+}
+
+type BarisUserPembimbing = { target_id?: string | null; username?: string | null; nama_lengkap?: string | null; role?: unknown }
+
+function namaGuruCocokMateri(namaUser: string, namaMateri: string) {
+  const a = normNamaPembimbing(normalisasiGelarNama(namaUser))
+  const b = normNamaPembimbing(normalisasiGelarNama(namaMateri))
+  if (!a || !b) return false
+  return a === b || a.includes(b) || b.includes(a)
+}
+
+async function ambilGuruPembimbingSatu(targetId: string, denganRole: boolean): Promise<BarisUserPembimbing | null> {
+  const id = teks(targetId)
+  if (!id) return null
+  const pilih = denganRole ? 'target_id,username,nama_lengkap,role' : 'target_id,username,nama_lengkap'
+  let hasil = await supabase.from('users').select(pilih).eq('target_id', id).maybeSingle()
+  if (!hasil.error && hasil.data) return hasil.data as BarisUserPembimbing
+  hasil = await supabase.from('users').select(pilih).eq('username', id).maybeSingle()
+  if (!hasil.error && hasil.data) return hasil.data as BarisUserPembimbing
+  return null
+}
+
+/** Satu target_id pembina: kolom `target_id` siswa, atau token tunggal `id_pembimbing`, atau cocok guru materi ujian. */
+async function targetIdPembimbingCetakRapor(opts: {
+  barisSiswa: Record<string, unknown>
+  idSiswa: string
+  asesmen: string
+}) {
+  const dariKolom = teks(opts.barisSiswa.target_id)
+  if (dariKolom) return dariKolom
+
+  const tokens = daftarPembimbing(teks(opts.barisSiswa.id_pembimbing))
+  if (tokens.length === 1) return tokens[0]
+
+  const kodeAsesmen = teks(opts.asesmen)
+  let permintaan = supabase.from('materi_ujian_tahfidz').select('guru').eq('id_siswa', opts.idSiswa).limit(40)
+  if (kodeAsesmen) permintaan = permintaan.eq('asesmen', kodeAsesmen)
+  const { data: materi } = await permintaan
+  const namaMateri = Array.from(new Set((materi || []).map((row) => teks(row.guru)).filter(Boolean)))
+
+  if (namaMateri.length >= 1 && tokens.length > 1) {
+    const pilih = 'target_id,username,nama_lengkap'
+    let hasil = await supabase.from('users').select(pilih).in('target_id', tokens)
+    if ((hasil.data || []).length === 0) hasil = await supabase.from('users').select(pilih).in('username', tokens)
+    const daftarGuru = (hasil.data || []) as BarisUserPembimbing[]
+    for (const row of daftarGuru) {
+      const nama = teks(row.nama_lengkap)
+      if (nama && namaMateri.some((g) => namaGuruCocokMateri(nama, g))) {
+        return teks(row.target_id) || teks(row.username) || tokens[0]
+      }
+    }
+    if (namaMateri.length === 1) return namaMateri[0]
+  }
+
+  return tokens[0] || ''
+}
+
+async function resolvePembimbingCetakRapor(opts: {
+  barisSiswa: Record<string, unknown>
+  idSiswa: string
+  asesmen: string
+}) {
+  const targetId = await targetIdPembimbingCetakRapor(opts)
+  let labelPembimbing = labelPembimbingDariRole(roleDariSesiPengguna())
+  let pembimbing = ''
+  if (!targetId) return { pembimbing, labelPembimbing }
+
+  let guru = await ambilGuruPembimbingSatu(targetId, true)
+  if (!guru) guru = await ambilGuruPembimbingSatu(targetId, false)
+  if (guru) {
+    pembimbing = normalisasiGelarNama(teks(guru.nama_lengkap))
+    if (!pembimbing) pembimbing = teks(guru.target_id) || teks(guru.username) || targetId
+    if (guru.role != null && String(guru.role).trim()) {
+      labelPembimbing = labelPembimbingDariDaftarPeran([guru.role])
+    }
+    return { pembimbing, labelPembimbing }
+  }
+
+  pembimbing = /^U\d/i.test(targetId) ? targetId : normalisasiGelarNama(targetId) || targetId
+  return { pembimbing, labelPembimbing }
 }
 
 /** Tanggal pengesahan seragam pada tanda tangan cetak Rapor HQ. Perbarui tiap periode asesmen. */
@@ -206,10 +347,18 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
 
   const kolomSiswaLengkap =
     'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,nisn,id_ortu,no_absen,nomor_absen,absen'
+  const kolomSiswaTarget = kolomSiswaLengkap.replace('id_pembimbing,', 'id_pembimbing,target_id,')
   const kolomSiswaTanpaAbsen = 'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,nisn,id_ortu'
+  const kolomSiswaTanpaAbsenTarget = kolomSiswaTanpaAbsen.replace('id_pembimbing,', 'id_pembimbing,target_id,')
   const kolomSiswaDasar = 'id_siswa,nama_siswa,kelas,unit,id_pembimbing,nis,id_ortu'
   let barisSiswa: Record<string, unknown> | null = null
-  for (const kolom of [kolomSiswaLengkap, kolomSiswaTanpaAbsen, kolomSiswaDasar]) {
+  for (const kolom of [
+    kolomSiswaTarget,
+    kolomSiswaLengkap,
+    kolomSiswaTanpaAbsenTarget,
+    kolomSiswaTanpaAbsen,
+    kolomSiswaDasar,
+  ]) {
     const hasil = await supabase.from('siswa').select(kolom).eq('id_siswa', id).maybeSingle()
     if (!hasil.error && hasil.data) {
       barisSiswa = hasil.data as unknown as Record<string, unknown>
@@ -247,34 +396,12 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
     }),
   ])
 
-  const idsPembimbing = teks(barisSiswa.id_pembimbing)
-    .split(/[,;]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-
-  let pembimbing = ''
-  let labelPembimbing = labelPembimbingDariRole(roleDariSesiPengguna())
-  if (idsPembimbing.length > 0) {
-    const ambilGuru = async (kolom: 'target_id' | 'username', denganRole: boolean) => {
-      const pilih = denganRole ? 'target_id,username,nama_lengkap,role' : 'target_id,username,nama_lengkap'
-      return supabase.from('users').select(pilih).in(kolom, idsPembimbing)
-    }
-    let hasil = await ambilGuru('target_id', true)
-    if (hasil.error && /role/i.test(hasil.error.message || '')) hasil = await ambilGuru('target_id', false)
-    if ((hasil.data || []).length === 0) {
-      let cadangan = await ambilGuru('username', true)
-      if (cadangan.error && /role/i.test(cadangan.error.message || '')) cadangan = await ambilGuru('username', false)
-      if ((cadangan.data || []).length > 0) hasil = cadangan
-    }
-    const guru = (hasil.data || []) as { nama_lengkap?: string | null; role?: unknown }[]
-    pembimbing = guru
-      .map((row) => normalisasiGelarNama(teks(row.nama_lengkap)))
-      .filter(Boolean)
-      .join(', ')
-    if (guru.some((row) => row.role != null && String(row.role).trim())) {
-      labelPembimbing = labelPembimbingDariDaftarPeran(guru.map((row) => row.role))
-    }
-  }
+  const kodeAsesmenCetak = teks(header?.jenis_asesmen) || teks(asesmen)
+  const { pembimbing, labelPembimbing } = await resolvePembimbingCetakRapor({
+    barisSiswa,
+    idSiswa: id,
+    asesmen: kodeAsesmenCetak,
+  })
 
   const pejabat = await fetchPejabatUntukCetak({
     unit: teks(barisSiswa.unit),

@@ -2,6 +2,7 @@ import {
   marginAtasLanjutanCetakMm,
   penutupRaporHalamanBerikutnya,
   raporHqCetakDuaHalaman,
+  raporHqWajibSatuHalamanCetak,
   tempatTanggalPengesahanRaporHq,
   tinggiBarisTabelSurahMm,
   type DataCetakRaporTahfidz,
@@ -70,13 +71,20 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text(`Kelas : ${siswa.kelasTampil || siswa.kelas || '-'}`, 14, 56)
   pdf.text(`NIS/NISN : ${nisNisn}`, 120, 56)
 
-  const duaHalaman = raporHqCetakDuaHalaman(siswa.kelas || siswa.kelasTampil, data.detail.length)
-  const tinggiBarisNilai = tinggiBarisTabelSurahMm(duaHalaman)
+  const narasiPenutup = {
+    capaianKompetensi: data.capaianKompetensi,
+    capaianTarget: data.capaianTarget,
+    motivasi: data.motivasi,
+  }
+  const kelasKunci = siswa.kelas || siswa.kelasTampil
+  const wajibSatuHalaman = raporHqWajibSatuHalamanCetak(kelasKunci)
+  const duaHalaman = raporHqCetakDuaHalaman(kelasKunci, data.detail.length, narasiPenutup)
+  const tinggiBarisNilai = tinggiBarisTabelSurahMm(kelasKunci)
   const fontBaris = 12
   const kiri = 14
   const kanan = 196
   const batasBawah = 316
-  const yLanjutTabel = marginAtasLanjutanCetakMm(duaHalaman, false)
+  const yLanjutTabel = marginAtasLanjutanCetakMm(false)
   const col = [12, 16, 52, 28, 22, 16, 16, 14, 16]
   const headers1 = ['Juz', 'No.', 'Nama Surat', 'Surah', 'Kesalahan', 'Nilai', 'Tajwid', 'Adab', 'NA']
   let y = 64
@@ -85,7 +93,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.setFillColor(217, 217, 217)
   pdf.rect(kiri, y, kanan - kiri, 8, 'F')
   pdf.setFont('times', 'bold')
-  pdf.setFontSize(8)
+  pdf.setFontSize(12)
   headers1.forEach((h, i) => {
     pdf.text(h, xCol(i) + 1, y + 5.2)
   })
@@ -107,7 +115,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   }]
 
   for (const row of baris) {
-    if (y + tinggiBarisNilai > batasBawah) {
+    if (!wajibSatuHalaman && y + tinggiBarisNilai > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
       y = yLanjutTabel
     }
@@ -168,30 +176,30 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     ['Capaian Target Hafalan', data.capaianTarget],
     ['Motivasi', data.motivasi],
   ]
-  const tinggiCatatanBaris = 6.35
-  const tinggiCatatanMin = 12
+  let tinggiCatatanBaris = wajibSatuHalaman ? 5.5 : 6.35
+  let tinggiCatatanMin = wajibSatuHalaman ? 10 : 12
   const potonganCatatan = catatan.map(([judul, isi]) => {
     const barisTeks = bungkus(isi || '-', 62)
     const tinggi = Math.max(tinggiCatatanMin, 5 + barisTeks.length * tinggiCatatanBaris)
     return { judul, barisTeks, tinggi }
   })
-  const jarakSurahCatatan = 6
-  const jarakCatatanTtd = 8
-  const tinggiTandaTangan = 46
+  let jarakSurahCatatan = wajibSatuHalaman ? 5 : 12
+  let jarakCatatanTtd = wajibSatuHalaman ? 7 : 16
+  let tinggiTandaTangan = wajibSatuHalaman ? 38 : 46
   const tinggiPenutup =
     jarakSurahCatatan + potonganCatatan.reduce((jumlah, item) => jumlah + item.tinggi, 0) + jarakCatatanTtd + tinggiTandaTangan
-  const pindahHalaman = penutupRaporHalamanBerikutnya(siswa.kelas || siswa.kelasTampil, data.detail.length)
-  if (pindahHalaman || y + tinggiPenutup > batasBawah) {
+  const pindahHalaman = penutupRaporHalamanBerikutnya(kelasKunci, data.detail.length, narasiPenutup)
+  if (!wajibSatuHalaman && (pindahHalaman || y + tinggiPenutup > batasBawah)) {
     pdf.addPage([210, 330], 'portrait')
-    y = marginAtasLanjutanCetakMm(duaHalaman, pindahHalaman)
+    y = marginAtasLanjutanCetakMm(pindahHalaman)
   } else {
     y += jarakSurahCatatan
   }
 
-  const marginHalaman2 = () => marginAtasLanjutanCetakMm(duaHalaman, true)
+  const marginHalaman2 = () => marginAtasLanjutanCetakMm(true)
 
   for (const item of potonganCatatan) {
-    if (!pindahHalaman && y + item.tinggi > batasBawah) {
+    if (!wajibSatuHalaman && !pindahHalaman && y + item.tinggi > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
       y = marginHalaman2()
     }
@@ -204,7 +212,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     y += item.tinggi
   }
 
-  if (!pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
+  if (!wajibSatuHalaman && !pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
     pdf.addPage([210, 330], 'portrait')
     y = marginHalaman2()
   } else {

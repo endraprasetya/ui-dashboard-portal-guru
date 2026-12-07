@@ -11,6 +11,7 @@ import {
   fetchCetakRaporTahfidz,
   penutupRaporHalamanBerikutnya,
   raporHqCetakDuaHalaman,
+  raporHqWajibSatuHalamanCetak,
   tempatTanggalPengesahanRaporHq,
   type DataCetakRaporTahfidz,
 } from '@/lib/cetak-rapor-tahfidz'
@@ -96,8 +97,8 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     page-break-inside: avoid;
   }
   .blok-tanda-tangan { break-inside: avoid; page-break-inside: avoid; }
-  .jarak-surah-catatan { margin-top: 8mm !important; }
-  .jarak-catatan-ttd { margin-top: 10mm !important; padding-top: 3mm; }
+  .jarak-surah-catatan { margin-top: 12mm !important; }
+  .jarak-catatan-ttd { margin-top: 16mm !important; padding-top: 4mm; }
   .catatan-cetak { display: none; }
   .catatan-layar { display: block; width: 100%; line-height: 1.5; }
   .hanya-cetak-rapor { display: none !important; }
@@ -147,13 +148,82 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     .penutup-halaman-baru {
       break-before: page;
       page-break-before: always;
-      break-inside: auto;
-      page-break-inside: auto;
-    }
-    .lembar-rapor-dua-halaman .penutup-halaman-baru {
-      padding-top: 25.4mm;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      padding-top: 25.4mm !important;
+      margin-top: 0 !important;
       box-sizing: border-box;
     }
+    .lembar-rapor-dua-halaman .tabel-nilai thead {
+      display: table-header-group;
+    }
+  }
+
+  @media print {
+    .lembar-rapor-kelas-3-6 {
+      padding: 9mm 14mm 10mm !important;
+      font-size: 11pt !important;
+      line-height: 1.32 !important;
+      break-after: avoid !important;
+      page-break-after: avoid !important;
+    }
+    .lembar-rapor-kelas-3-6 header h1 {
+      font-size: 13pt !important;
+      line-height: 1.22 !important;
+    }
+    .lembar-rapor-kelas-3-6 header p {
+      font-size: 11.5pt !important;
+      line-height: 1.22 !important;
+    }
+    .lembar-rapor-kelas-3-6 .identitas {
+      margin-top: 2mm !important;
+      font-size: 11pt !important;
+      line-height: 1.28 !important;
+    }
+    .lembar-rapor-kelas-3-6 .tabel-nilai {
+      margin-top: 2mm !important;
+      font-size: 10.5pt !important;
+    }
+    .lembar-rapor-kelas-3-6 .tabel-nilai tbody tr {
+      break-inside: auto !important;
+      page-break-inside: auto !important;
+    }
+    .lembar-rapor-kelas-3-6 .tabel-nilai th,
+    .lembar-rapor-kelas-3-6 .tabel-nilai td {
+      height: 20px !important;
+      min-height: 20px !important;
+      max-height: 20px !important;
+      padding: 0 2px !important;
+      line-height: 1.12 !important;
+    }
+    .lembar-rapor-kelas-3-6 .blok-penutup-rapor {
+      break-before: auto !important;
+      page-break-before: auto !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+    .lembar-rapor-kelas-3-6 .penutup-halaman-baru {
+      break-before: auto !important;
+      page-break-before: auto !important;
+      padding-top: 0 !important;
+      margin-top: 0 !important;
+    }
+    .lembar-rapor-kelas-3-6 .jarak-surah-catatan { margin-top: 4mm !important; }
+    .lembar-rapor-kelas-3-6 .jarak-catatan-ttd {
+      margin-top: 7mm !important;
+      padding-top: 1mm !important;
+    }
+    .lembar-rapor-kelas-3-6 .tabel-catatan {
+      font-size: 10.5pt !important;
+      line-height: 1.32 !important;
+    }
+    .lembar-rapor-kelas-3-6 .tabel-catatan th,
+    .lembar-rapor-kelas-3-6 .tabel-catatan td {
+      padding: 2px 4px !important;
+    }
+    .lembar-rapor-kelas-3-6 .ttd-rapor { font-size: 11pt !important; line-height: 1.28 !important; }
+    .lembar-rapor-kelas-3-6 .ttd-rapor .ruang { height: 11mm !important; }
+    .lembar-rapor-kelas-3-6 .kotak-hijau { font-size: 12pt !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     html.cetak-hanya-lembar body > :not(.hanya-cetak-rapor) { display: none !important; }
     html.cetak-hanya-lembar .hanya-cetak-rapor {
@@ -379,8 +449,15 @@ export function LembarRaporTahfidzTersunting({
 export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahfidz; sunting?: SuntingCatatanRaporHq }) {
   const { siswa } = data
   const surahCount = data.detail.length
-  const duaHalaman = raporHqCetakDuaHalaman(siswa.kelas || siswa.kelasTampil, surahCount)
-  const pindahHalaman = duaHalaman
+  const narasiPenutup = {
+    capaianKompetensi: data.capaianKompetensi,
+    capaianTarget: data.capaianTarget,
+    motivasi: data.motivasi,
+  }
+  const kelasKunci = siswa.kelas || siswa.kelasTampil
+  const pindahHalaman = penutupRaporHalamanBerikutnya(kelasKunci, surahCount, narasiPenutup)
+  const duaHalaman = raporHqCetakDuaHalaman(kelasKunci, surahCount, narasiPenutup)
+  const kelasSatuHalaman = raporHqWajibSatuHalamanCetak(kelasKunci)
   const namaPembimbing = normalisasiGelarNama(siswa.pembimbing)
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama)
   const niyPembimbing = niyDariNamaPembimbing(namaPembimbing || siswa.pembimbing)
@@ -393,7 +470,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
 
   return (
     <article
-      className={`lembar-rapor${duaHalaman ? ' lembar-rapor-dua-halaman' : ''} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
+      className={`lembar-rapor${duaHalaman ? ' lembar-rapor-dua-halaman' : ''}${kelasSatuHalaman ? ' lembar-rapor-kelas-3-6' : ''} mx-auto max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl ${kelasSatuHalaman ? 'min-h-0' : 'min-h-[330mm]'} print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
       style={{ fontFamily: '"Times New Roman", Times, serif' }}
     >
       <header className="text-center">

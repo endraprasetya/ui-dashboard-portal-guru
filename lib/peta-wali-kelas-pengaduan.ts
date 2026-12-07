@@ -173,3 +173,16 @@ export function guruMenerimaPengaduan(
 export function guruBerpotensiMenerimaPengaduan(user?: unknown) {
   return kunciPenerimaUntukGuru(user).length > 0
 }
+
+/** Kelas binaan wali kelas resmi (1A–6D) untuk akun yang cocok dengan pemetaan pengaduan. */
+export function kelasBinaanWaliKelas(user?: unknown): string[] {
+  return kunciPenerimaUntukGuru(user)
+    .filter((k) => k.startsWith('wk:'))
+    .map((k) => k.slice(3))
+    .filter((k) => WALI_KELAS_PENGADUAN[k])
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
+export function adalahWaliKelasTerpetakan(user?: unknown) {
+  return kelasBinaanWaliKelas(user).length > 0
+}

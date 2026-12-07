@@ -33,6 +33,7 @@ import {
 } from '@/lib/rapor-tahfidz-nilai'
 import { formatDateString } from '@/lib/qiroah'
 import { PanelStandarTargetTahfidz, ToggleTargetTahfidz } from '@/components/target-tahfidz-standar'
+import { EksporNilaiRaporHqWaliKelas } from '@/components/ekspor-nilai-rapor-hq-wali-kelas'
 import { PeringatanBatasAyatDialog } from '@/components/peringatan-batas-ayat-dialog'
 import { hitungSaranTargetTahfidz } from '@/lib/saran-target-rapor-tahfidz'
 import {
@@ -704,12 +705,13 @@ export function InputRaporTahfidz({
       <ToggleTargetTahfidz aktif={targetTahfidzAktif} onUbah={setTargetTahfidzAktif} />
       <BannerDrafHq />
 
+      {targetTahfidzAktif ? (
+        <PanelStandarTargetTahfidz ringkas={ringkasTarget} />
+      ) : null}
+
+      <EksporNilaiRaporHqWaliKelas currentUser={currentUser} />
+
       <section className="overflow-visible rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        {targetTahfidzAktif && (
-          <div className="mb-4">
-            <PanelStandarTargetTahfidz ringkas={ringkasTarget} />
-          </div>
-        )}
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block text-xs font-bold text-slate-600">
             Pilihan siswa
