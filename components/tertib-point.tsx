@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isKelasAlumni, kanonNamaUnit, unitSama } from "@/lib/siswa";
+import { siapkanDaftarSiswaModulAktif } from "@/lib/siswa-kelas-aktif";
 import { KeteranganTertibForm } from "@/components/keterangan-tertib-form";
 import { PeringatanTertibDialog } from "@/components/peringatan-tertib-dialog";
 import { PanduanTertibGuruModal } from "@/components/panduan-tertib-guru-modal";
@@ -199,6 +200,7 @@ export default function TertibPoint({ currentUser }: { currentUser?: any }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [halaman, setHalaman] = useState(1);
   const [students, setStudents] = useState<Student[]>([]);
+  const [tampilkanMuridPindah, setTampilkanMuridPindah] = useState(false);
   const [rules, setRules] = useState<Rule[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [loading, setLoading] = useState(false);
@@ -274,8 +276,20 @@ export default function TertibPoint({ currentUser }: { currentUser?: any }) {
       console.error("Gagal memuat siswa:", error.message);
       return;
     }
-    setStudents((data || []).map(mapSiswaRow).filter((s) => s.id && s.name && !isKelasAlumni(s.kelas)));
-  }, [currentUnit]);
+    const mentah = (data || []).map(mapSiswaRow).filter((s) => s.id && s.name && !isKelasAlumni(s.kelas));
+    const siap = siapkanDaftarSiswaModulAktif(
+      mentah.map((s) => ({ id_siswa: s.id, nama_siswa: s.name, kelas: s.kelas, unit: s.unit })),
+      { tampilkanMuridPindah },
+    );
+    setStudents(
+      siap.map((s) => ({
+        id: String(s.id_siswa),
+        name: String(s.nama_siswa),
+        kelas: String(s.kelas),
+        unit: s.unit ? String(s.unit) : undefined,
+      })),
+    );
+  }, [currentUnit, tampilkanMuridPindah]);
 
   const fetchRules = useCallback(async () => {
     const fallback = sortAturanTertib([
@@ -718,6 +732,15 @@ export default function TertibPoint({ currentUser }: { currentUser?: any }) {
               }}
               className="w-full md:w-96 bg-white border border-slate-300 rounded-lg px-4 py-2 text-sm shadow-sm focus:ring-2 focus:ring-emerald-600 outline-none"
             />
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+              <input
+                type="checkbox"
+                checked={tampilkanMuridPindah}
+                onChange={(e) => setTampilkanMuridPindah(e.target.checked)}
+                className="size-4 rounded border-slate-300"
+              />
+              Tampilkan murid berstatus pindah
+            </label>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">

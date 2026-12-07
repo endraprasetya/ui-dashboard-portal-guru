@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { ambilBarisSiswa, fetchSiswaBinaan, isKelasAlumni, kunciUserGuru } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif, urutkanSiswaAbsenResmi } from '@/lib/siswa-kelas-aktif'
 import { formatZiyadahRecord, parseBagianAyat } from '@/lib/tahfidz'
 import { cariSurah, daftarSurahBawaan } from '@/lib/surah'
 import { jumlahHafalanDariPosisi } from '@/lib/halaman-mushaf-tahfidz'
@@ -80,7 +81,7 @@ export function TahfidzRekap({ onBack, currentUser }: { onBack: () => void; curr
       setStudents([])
       return
     }
-    fetchSiswaBinaan(currentUser).then(setStudents)
+    fetchSiswaBinaan(currentUser).then((data) => setStudents(siapkanDaftarSiswaModulAktif(data)))
   }, [kunciUserGuru(currentUser)])
 
   // Memoize filtered students to avoid recalculating on every render
@@ -177,9 +178,10 @@ export function TahfidzRekap({ onBack, currentUser }: { onBack: () => void; curr
     setLoading(true)
     setReportType('kelas')
 
-    const classStudents = students
-      .filter((s) => String(s.kelas).trim() === selectedClass.trim())
-      .sort((a, b) => String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''), 'id'))
+    const classStudents = urutkanSiswaAbsenResmi(
+      students.filter((s) => String(s.kelas).trim() === selectedClass.trim()),
+      selectedClass,
+    )
     const startObj = new Date(`${startDate}T00:00:00`)
     const endObj = new Date(`${endDate}T23:59:59`)
     const kolomKandidat = [

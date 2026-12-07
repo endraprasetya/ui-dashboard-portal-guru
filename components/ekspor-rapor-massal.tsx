@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, Loader2, Printer } from 'lucide-react'
 import { TombolKembaliCetak } from '@/components/tombol-kembali-cetak'
 import { fetchSiswaBinaan, type Siswa } from '@/lib/siswa'
+import { bandingkanSiswaAbsenResmi, siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import { ASESMEN_TAHFIDZ } from '@/lib/materi-ujian-tahfidz'
 import { denganPenandatanganSesi, fetchCetakRaporTahfidz, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
 import { cetakLembarRapor, GAYA_CETAK_RAPOR_TAHFIDZ, LembarRaporTahfidz } from '@/components/cetak-rapor-tahfidz'
@@ -21,7 +22,12 @@ async function muatRaporBergiliran(siswa: Siswa[], asesmen: string) {
     }
   })
   await Promise.all(pekerja)
-  return hasil.sort((a, b) => a.siswa.nama.localeCompare(b.siswa.nama, 'id'))
+  return hasil.sort((a, b) =>
+    bandingkanSiswaAbsenResmi(
+      { nama_siswa: a.siswa.nama, kelas: a.siswa.kelasTampil || '' },
+      { nama_siswa: b.siswa.nama, kelas: b.siswa.kelasTampil || '' },
+    ),
+  )
 }
 
 function sesiPengguna() {
@@ -56,7 +62,7 @@ export function EksporRaporMassal({ asesmenAwal }: { asesmenAwal?: string }) {
     if (!user) return
     let batal = false
     fetchSiswaBinaan(user).then((data) => {
-      if (!batal) setSiswa(data)
+      if (!batal) setSiswa(siapkanDaftarSiswaModulAktif(data))
     })
     return () => {
       batal = true

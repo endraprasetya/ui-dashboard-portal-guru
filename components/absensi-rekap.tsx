@@ -18,6 +18,7 @@ import {
   teacherUnit,
   type SiswaKelas,
 } from '@/lib/jurnal'
+import { bandingkanSiswaAbsenResmi } from '@/lib/siswa-kelas-aktif'
 
 type Mode = 'siswa' | 'harian' | 'bulanan' | 'matriks'
 
@@ -48,6 +49,7 @@ export function AbsensiRekap({
   const [siswaSiap, setSiswaSiap] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [tampilkanMuridPindah, setTampilkanMuridPindah] = useState(false)
 
   useEffect(() => {
     fetchKelasDanJumlahSiswa(currentUser).then((result) => setKelasList(result.classes))
@@ -67,7 +69,7 @@ export function AbsensiRekap({
         return
       }
       setSiswaSiap(false)
-      const roster = await fetchSiswaKelas(kelas, currentUser)
+      const roster = await fetchSiswaKelas(kelas, currentUser, { tampilkanMuridPindah })
       if (batal) return
       setSiswa(roster)
       setSiswaSiap(true)
@@ -76,7 +78,7 @@ export function AbsensiRekap({
     return () => {
       batal = true
     }
-  }, [kelas, currentUser])
+  }, [kelas, currentUser, tampilkanMuridPindah])
 
   useEffect(() => {
     let batal = false
@@ -184,7 +186,7 @@ export function AbsensiRekap({
         sesi: sesiPerKelas.get(item.kelas) || 0,
         hadir: Math.max(0, (sesiPerKelas.get(item.kelas) || 0) - item.tidakHadir),
       }))
-      .sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
+      .sort((a, b) => bandingkanSiswaAbsenResmi({ nama_siswa: a.nama, kelas: a.kelas }, { nama_siswa: b.nama, kelas: b.kelas }))
   }, [rows, siswa])
 
   const rekapHarian = useMemo(() => {
@@ -250,6 +252,16 @@ export function AbsensiRekap({
                 </option>
               ))}
             </select>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs font-semibold text-slate-600">
+            <input
+              type="checkbox"
+              checked={tampilkanMuridPindah}
+              onChange={(e) => setTampilkanMuridPindah(e.target.checked)}
+              className="size-4 rounded border-slate-300"
+            />
+            Tampilkan murid pindah
           </label>
 
           {mode !== 'matriks' && mode !== 'bulanan' && (

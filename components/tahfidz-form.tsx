@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchSiswaBinaan, kunciUserGuru } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import { cariSurah, fetchAllSurah, infoAyatMelebihi, validasiAyatSurat, type InfoBatasAyat, type Surah } from '@/lib/surah'
 import {
   formatLabelAyat,
@@ -262,7 +263,7 @@ export function TahfidzForm({ onBack, currentUser }: { onBack: () => void; curre
         return
       }
       const dataSiswa = await fetchSiswaBinaan(currentUser)
-      setStudents(dataSiswa)
+      setStudents(siapkanDaftarSiswaModulAktif(dataSiswa))
 
       // 2. Ambil data surah dari tabel Supabase dengan caching (urutan terbalik: An-Naas di atas)
       const dataSurah = await fetchAllSurah()

@@ -1,5 +1,12 @@
 import { supabase } from '@/lib/supabase'
 import { excludeAlumniSiswa, kanonNamaUnit, unitSama } from '@/lib/siswa'
+import {
+  kelasPakaiUrutanAbsenResmi,
+  nomorAbsenResmiUntukNama,
+  saringMuridAktif,
+  type BarisSiswaMin,
+  urutkanSiswaAbsenResmi,
+} from '@/lib/siswa-kelas-aktif'
 
 export type DataDiriSiswaRingkas = {
   nomor_induk_sekolah?: string | null
@@ -390,11 +397,6 @@ function kunciKelas(nilai: string) {
   return teks(nilai).toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-/** Urutan absen 1..N di dalam kelas: nama siswa, bukan `id_ortu` global. */
-function urutkanSiswaUntukAbsenKelas(a: Record<string, unknown>, b: Record<string, unknown>) {
-  return teks(a.nama_siswa).localeCompare(teks(b.nama_siswa), 'id')
-}
-
 async function daftarSiswaKelasUnit(kelas: string, unit: string) {
   const k = teks(kelas)
   if (!k) return [] as Record<string, unknown>[]
@@ -415,7 +417,9 @@ async function daftarSiswaKelasUnit(kelas: string, unit: string) {
     const seunit = unitKanon
       ? sekamar.filter((row) => unitSama(String(row.unit ?? ''), unitKanon))
       : sekamar
-    return (seunit.length > 0 ? seunit : sekamar).sort(urutkanSiswaUntukAbsenKelas)
+    const roster = seunit.length > 0 ? seunit : sekamar
+    const aktif = saringMuridAktif(roster as BarisSiswaMin[])
+    return urutkanSiswaAbsenResmi(aktif, k) as Record<string, unknown>[]
   }
   return []
 }
@@ -442,12 +446,35 @@ export async function resolveNoAbsenSiswaCetak(input: {
 }) {
   const id = teks(input.idSiswa)
   const kelas = teks(input.kelas)
+  const namaBaris = teks(input.baris?.nama_siswa)
+  const pakaiResmi = kelasPakaiUrutanAbsenResmi(kelas)
+
+  if (pakaiResmi && namaBaris) {
+    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas)
+    if (dariResmi) return dariResmi
+  }
+
   if (id && kelas) {
     const daftar = await daftarSiswaKelasUnitCached(kelas, teks(input.unit))
     if (daftar.length) {
-      const indeks = daftar.findIndex((row) => teks(row.id_siswa) === id)
-      if (indeks >= 0) return String(indeks + 1)
+      const barisKelas = daftar.find((row) => teks(row.id_siswa) === id)
+      const nama = teks(barisKelas?.nama_siswa) || namaBaris
+      if (pakaiResmi && nama) {
+        const dariResmi = nomorAbsenResmiUntukNama(nama, kelas)
+        if (dariResmi) return dariResmi
+      }
+      if (!pakaiResmi) {
+        const indeks = daftar.findIndex((row) => teks(row.id_siswa) === id)
+        if (indeks >= 0) return String(indeks + 1)
+      }
     }
   }
-  return noAbsenDariBarisSiswa(input.baris)
+
+  if (!pakaiResmi) return noAbsenDariBarisSiswa(input.baris)
+
+  if (namaBaris) {
+    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas)
+    if (dariResmi) return dariResmi
+  }
+  return ''
 }

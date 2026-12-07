@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Search } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { fetchSiswaBinaan, kunciUserGuru } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import { formatDateString } from '@/lib/qiroah'
 
 export function QiroahPenilaian({ onBack, currentUser }: { onBack: () => void; currentUser?: any }) {
@@ -25,7 +26,7 @@ export function QiroahPenilaian({ onBack, currentUser }: { onBack: () => void; c
       setStudents([])
       return
     }
-    fetchSiswaBinaan(currentUser).then(setStudents)
+    fetchSiswaBinaan(currentUser).then((data) => setStudents(siapkanDaftarSiswaModulAktif(data)))
   }, [kunciUserGuru(currentUser)])
 
   useEffect(() => {

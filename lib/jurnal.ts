@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { excludeAlumniSiswa, isKelasAlumni, kanonNamaUnit, unitLogin, unitSama } from '@/lib/siswa'
+import { adalahMuridPindah, siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 
 export type JurnalLink = {
   tipe: string
@@ -489,6 +490,7 @@ export async function fetchKelasDanJumlahSiswa(currentUser?: any) {
       if (unit && !unitSama(row.unit, unit)) continue
       const kelas = String(row.kelas || '').trim()
       if (!kelas || isKelasAlumni(kelas)) continue
+      if (adalahMuridPindah(row)) continue
       counts.set(kelas, (counts.get(kelas) || 0) + 1)
     }
 
@@ -516,7 +518,11 @@ export async function fetchKelasDanJumlahSiswa(currentUser?: any) {
   }
 }
 
-export async function fetchSiswaKelas(kelas: string, currentUser?: any): Promise<SiswaKelas[]> {
+export async function fetchSiswaKelas(
+  kelas: string,
+  currentUser?: any,
+  opts?: { tampilkanMuridPindah?: boolean },
+): Promise<SiswaKelas[]> {
   if (!kelas) return []
   const unit = unitLogin(currentUser) || teacherUnit(currentUser)
   const { data, error } = await supabase
@@ -537,7 +543,7 @@ export async function fetchSiswaKelas(kelas: string, currentUser?: any): Promise
     if (!unit) return true
     return unitSama(row.unit, unit)
   })
-  return milik
+  return siapkanDaftarSiswaModulAktif(milik, { kelas, tampilkanMuridPindah: opts?.tampilkanMuridPindah })
 }
 
 export async function fetchJurnalHari(kelas: string, tanggal: string, unit?: string | null) {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Search } from 'lucide-react'
 import { fetchDaftarSiswa, fetchSiswaBinaan, type Siswa } from '@/lib/siswa'
+import { bandingkanSiswaAbsenResmi, siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import { adalahKepalaSekolah } from '@/lib/kepala-sekolah'
 import { isAdminRole } from '@/lib/guru-bantu/utils'
 
@@ -18,6 +19,7 @@ export function PilihRaporSiswa({
   const [memuat, setMemuat] = useState(true)
   const [cari, setCari] = useState('')
   const [kelas, setKelas] = useState('')
+  const [tampilkanMuridPindah, setTampilkanMuridPindah] = useState(false)
 
   useEffect(() => {
     let batal = false
@@ -34,17 +36,26 @@ export function PilihRaporSiswa({
     }
   }, [currentUser])
 
+  const siswaAktif = useMemo(
+    () => siapkanDaftarSiswaModulAktif(siswa, { tampilkanMuridPindah }),
+    [siswa, tampilkanMuridPindah],
+  )
+
   const daftarKelas = useMemo(
-    () => Array.from(new Set(siswa.map((item) => item.kelas).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id', { numeric: true })),
-    [siswa],
+    () =>
+      Array.from(new Set(siswaAktif.map((item) => item.kelas).filter(Boolean))).sort((a, b) =>
+        a.localeCompare(b, 'id', { numeric: true }),
+      ),
+    [siswaAktif],
   )
 
   const tampil = useMemo(() => {
     const kata = cari.trim().toLowerCase()
-    return siswa
+    return siswaAktif
       .filter((item) => (!kelas || item.kelas === kelas) && (!kata || item.nama_siswa.toLowerCase().includes(kata) || String(item.id_siswa).toLowerCase().includes(kata)))
+      .sort(bandingkanSiswaAbsenResmi)
       .slice(0, 80)
-  }, [siswa, cari, kelas])
+  }, [siswaAktif, cari, kelas])
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -89,6 +100,15 @@ export function PilihRaporSiswa({
             </span>
           </label>
         </div>
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+          <input
+            type="checkbox"
+            checked={tampilkanMuridPindah}
+            onChange={(event) => setTampilkanMuridPindah(event.target.checked)}
+            className="size-4 rounded border-slate-300"
+          />
+          Tampilkan juga murid berstatus pindah
+        </label>
 
         {memuat ? (
           <p className="mt-6 text-sm text-slate-500">Memuat daftar siswa…</p>

@@ -9,6 +9,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Printer, Search, Target, Users } fro
 import { supabase } from '@/lib/supabase'
 
 import { ambilBarisSiswa, fetchSiswaBinaan, isKelasAlumni, kunciUserGuru } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 
 import {
 
@@ -66,7 +67,7 @@ export function QiroahRekap({ onBack, currentUser }: { onBack: () => void; curre
       setStudents([])
       return
     }
-    fetchSiswaBinaan(currentUser).then(setStudents)
+    fetchSiswaBinaan(currentUser).then((data) => setStudents(siapkanDaftarSiswaModulAktif(data)))
 
   }, [kunciUserGuru(currentUser)])
 

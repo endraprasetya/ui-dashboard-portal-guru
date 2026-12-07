@@ -7,6 +7,7 @@ import { buatKendaliSegar } from '@/lib/langganan-segar'
 import { SETORAN_QIROAH_KOLOM_FORM } from '@/lib/setoran-qiroah-query'
 import { supabase } from '@/lib/supabase'
 import { fetchSiswaBinaan, kunciUserGuru } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import {
   JILID_OPTIONS,
   JILID_UJIAN_OPTIONS,
@@ -148,7 +149,7 @@ export function QiroahForm({ onBack, currentUser }: { onBack: () => void; curren
       setStudents([])
       return
     }
-    fetchSiswaBinaan(currentUser).then(setStudents)
+    fetchSiswaBinaan(currentUser).then((data) => setStudents(siapkanDaftarSiswaModulAktif(data)))
   }, [kunciUserGuru(currentUser)])
 
   const muatSiswaSudahSetor = useCallback(async () => {

@@ -6,6 +6,7 @@ import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, Printer
 import { BadgeJenisCatatanHq } from '@/components/badge-pemeriksaan-hq'
 import { NilaiUjianTahfidz, type TargetNilaiUjian } from '@/components/nilai-ujian-tahfidz'
 import { fetchSiswaBinaan, kunciUserGuru, type Siswa } from '@/lib/siswa'
+import { siapkanDaftarSiswaModulAktif } from '@/lib/siswa-kelas-aktif'
 import { daftarSurahBawaan, fetchAllSurah, infoAyatMelebihi, type InfoBatasAyat, type Surah } from '@/lib/surah'
 import { teacherDisplayName } from '@/lib/qiroah'
 import { supabase } from '@/lib/supabase'
@@ -148,7 +149,7 @@ export function InputRaporTahfidz({
     }
     Promise.all([fetchSiswaBinaan(currentUser), fetchAllSurah()]).then(([daftarSiswa, daftarSurah]) => {
       if (batal) return
-      setSiswa(daftarSiswa)
+      setSiswa(siapkanDaftarSiswaModulAktif(daftarSiswa))
       setSurahs(daftarSurah)
       setMemuat(false)
     })
