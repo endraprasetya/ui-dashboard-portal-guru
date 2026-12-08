@@ -5,9 +5,14 @@ import { RefreshCw, ScrollText } from 'lucide-react'
 import { SuratRekomendasiKeringanan } from '@/components/kepsek/surat-rekomendasi-keringanan'
 import {
   formatWaktuKeringanan,
+  labelJenisKegiatanPengajuan,
+  labelStatusPengajuanKeringanan,
   muatPengajuanUnit,
+  pengajuanIsianFormWaliAd,
   putuskanPengajuan,
   rupiahKeringanan,
+  teksAlasanAdministrasiBelumSelesai,
+  teksNominalCicilanPascaAsas,
   teksPelunasanPengajuan,
   type PengajuanKeringanan,
   type StatusPengajuanKeringanan,
@@ -18,9 +23,72 @@ function bandingKelas(a: string, b: string) {
 }
 
 function kelasStatus(status: StatusPengajuanKeringanan) {
-  if (status === 'Disetujui') return 'bg-emerald-100 text-emerald-800'
-  if (status === 'Ditolak') return 'bg-rose-100 text-rose-800'
+  if (status === 'disetujui') return 'bg-emerald-100 text-emerald-800'
+  if (status === 'ditolak') return 'bg-rose-100 text-rose-800'
   return 'bg-amber-100 text-amber-900'
+}
+
+function BarisIsianForm({ huruf, judul, isi }: { huruf: string; judul: string; isi: string }) {
+  const teks = isi.trim()
+  if (!teks) return null
+  return (
+    <div className="mt-2 first:mt-0">
+      <p className="text-[10px] font-extrabold uppercase tracking-wide text-sky-900">
+        {huruf}. {judul}
+      </p>
+      <p className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-800">{teks}</p>
+    </div>
+  )
+}
+
+function KolomKesanggupanPengajuan({ item }: { item: PengajuanKeringanan }) {
+  const formAd = pengajuanIsianFormWaliAd(item)
+  const kegiatan = labelJenisKegiatanPengajuan(item.jenisKegiatan)
+
+  if (formAd) {
+    const namaWali = item.namaWaliMurid.trim()
+    const wa = item.noWaAktif.trim()
+    const identitasWali =
+      namaWali && wa ? `${namaWali} · WhatsApp ${wa}` : namaWali ? `${namaWali}` : wa ? `WhatsApp ${wa}` : ''
+    const alasan = teksAlasanAdministrasiBelumSelesai(item)
+    const cicilan = teksNominalCicilanPascaAsas(item)
+    const rencana = item.rencanaPenyelesaian.trim()
+
+    return (
+      <div className="space-y-0.5">
+        {kegiatan ? (
+          <p className="mb-1 rounded-lg bg-sky-50 px-2 py-1 text-[11px] font-extrabold text-sky-950">{kegiatan}</p>
+        ) : null}
+        <BarisIsianForm huruf="A" judul="Identitas wali murid" isi={identitasWali} />
+        <BarisIsianForm huruf="B" judul="Alasan belum menyelesaikan administrasi" isi={alasan} />
+        <BarisIsianForm huruf="C" judul="Nominal cicilan setelah ASAS" isi={cicilan} />
+        <BarisIsianForm huruf="D" judul="Rencana penyelesaian sisa kewajiban" isi={rencana} />
+        {item.catatanKeputusan ? (
+          <p className="mt-2 text-[11px] text-rose-800">
+            <span className="font-bold">Catatan kepsek:</span> {item.catatanKeputusan}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-1 text-[11px] leading-relaxed text-slate-700">
+      {kegiatan ? <p className="font-extrabold text-slate-900">{kegiatan}</p> : null}
+      <p>
+        <span className="font-bold text-slate-800">Kesanggupan pelunasan:</span> {teksPelunasanPengajuan(item)}
+      </p>
+      {teksAlasanAdministrasiBelumSelesai(item) ? (
+        <p>
+          <span className="font-bold text-slate-800">Alasan:</span> {teksAlasanAdministrasiBelumSelesai(item)}
+        </p>
+      ) : null}
+      <p className="font-semibold text-slate-600">
+        Target pelunasan: {formatWaktuKeringanan(item.tanggalRencanaLunas) || '—'}
+      </p>
+      {item.catatanKeputusan ? <p className="text-rose-800">Catatan: {item.catatanKeputusan}</p> : null}
+    </div>
+  )
 }
 
 export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
@@ -83,20 +151,20 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
       menurutKelas.filter((item) => item.statusPersetujuan === status).length
     return {
       total: menurutKelas.length,
-      pending: hitung('Pending'),
-      disetujui: hitung('Disetujui'),
-      ditolak: hitung('Ditolak'),
+      pending: hitung('menunggu_persetujuan'),
+      disetujui: hitung('disetujui'),
+      ditolak: hitung('ditolak'),
     }
   }, [menurutKelas])
 
-  const putuskan = async (item: PengajuanKeringanan, status: 'Disetujui' | 'Ditolak') => {
+  const putuskan = async (item: PengajuanKeringanan, status: 'disetujui' | 'ditolak') => {
     setMenyimpan(true)
     setGalat('')
     try {
-      const hasil = await putuskanPengajuan(item.id, status, status === 'Ditolak' ? catatan : '')
+      const hasil = await putuskanPengajuan(item.id, status, status === 'ditolak' ? catatan : '')
       setAksi(null)
       setCatatan('')
-      if (hasil.statusPersetujuan === 'Disetujui') setSurat(hasil)
+      if (hasil.statusPersetujuan === 'disetujui') setSurat(hasil)
       muat(true)
     } catch (error) {
       setGalat(error instanceof Error ? error.message : 'Keputusan belum dapat disimpan.')
@@ -146,14 +214,21 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
             </select>
           </label>
           <div className="flex flex-wrap gap-1.5">
-          {(['semua', 'Pending', 'Disetujui', 'Ditolak'] as const).map((nilai) => (
+          {(
+            [
+              ['semua', 'Semua'],
+              ['menunggu_persetujuan', 'Menunggu'],
+              ['disetujui', 'Disetujui'],
+              ['ditolak', 'Ditolak'],
+            ] as const
+          ).map(([nilai, label]) => (
             <button
               key={nilai}
               type="button"
               onClick={() => setSaring(nilai)}
               className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${saring === nilai ? 'bg-sky-900 text-white' : 'bg-slate-100 text-slate-600'}`}
             >
-              {nilai === 'semua' ? 'Semua' : nilai}
+              {label}
             </button>
           ))}
           </div>
@@ -191,23 +266,17 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
                       <p className="text-[11px] text-slate-400">{formatWaktuKeringanan(item.dibuatPada)}</p>
                     </td>
                     <td className="px-3 py-2 font-bold text-slate-800">{rupiahKeringanan(item.nominalTunggakan)}</td>
-                    <td className="max-w-xs px-3 py-2 text-[11px] leading-relaxed text-slate-700">
-                      {item.jenisKegiatan ? (
-                        <p className="font-semibold text-slate-800">Mengikuti {item.jenisKegiatan}</p>
-                      ) : null}
-                      <p>{teksPelunasanPengajuan(item)}</p>
-                      {item.alasanPengajuan ? <p className="mt-1 text-slate-600">Alasan: {item.alasanPengajuan}</p> : null}
-                      <p className="mt-1 font-semibold text-slate-500">Target {formatWaktuKeringanan(item.tanggalRencanaLunas)}</p>
-                      {item.catatanKeputusan ? <p className="mt-1 text-rose-800">Catatan: {item.catatanKeputusan}</p> : null}
+                    <td className="max-w-md min-w-[17rem] px-3 py-2">
+                      <KolomKesanggupanPengajuan item={item} />
                     </td>
                     <td className="px-3 py-2">
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kelasStatus(item.statusPersetujuan)}`}>
-                        {item.statusPersetujuan}
+                        {labelStatusPengajuanKeringanan(item.statusPersetujuan)}
                       </span>
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">
-                        {item.statusPersetujuan === 'Pending' ? (
+                        {item.statusPersetujuan === 'menunggu_persetujuan' ? (
                           aksi?.id === item.id ? (
                             <div className="space-y-2">
                               {aksi.jenis === 'tolak' ? (
@@ -225,7 +294,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
                                 <button
                                   type="button"
                                   disabled={menyimpan}
-                                  onClick={() => void putuskan(item, aksi.jenis === 'setuju' ? 'Disetujui' : 'Ditolak')}
+                                  onClick={() => void putuskan(item, aksi.jenis === 'setuju' ? 'disetujui' : 'ditolak')}
                                   className={`rounded-lg px-2 py-1 text-[11px] font-extrabold text-white disabled:opacity-60 ${aksi.jenis === 'setuju' ? 'bg-emerald-700' : 'bg-rose-700'}`}
                                 >
                                   {menyimpan ? 'Menyimpan...' : aksi.jenis === 'setuju' ? 'Setujui' : 'Tolak'}
@@ -266,7 +335,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
                               </button>
                             </div>
                           )
-                        ) : item.statusPersetujuan === 'Disetujui' ? (
+                        ) : item.statusPersetujuan === 'disetujui' ? (
                           <button
                             type="button"
                             onClick={() => setSurat(item)}

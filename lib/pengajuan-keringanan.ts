@@ -2,7 +2,7 @@ import { bulanRomawi } from '@/lib/hari-kerja'
 import { kanonNamaUnit, unitSama } from '@/lib/siswa'
 import { supabase } from '@/lib/supabase'
 
-export const STATUS_PENGAJUAN_KERINGANAN = ['Pending', 'Disetujui', 'Ditolak'] as const
+export const STATUS_PENGAJUAN_KERINGANAN = ['menunggu_persetujuan', 'disetujui', 'ditolak'] as const
 export type StatusPengajuanKeringanan = (typeof STATUS_PENGAJUAN_KERINGANAN)[number]
 
 export type PengajuanKeringanan = {
@@ -18,6 +18,12 @@ export type PengajuanKeringanan = {
   mekanismePelunasan: string
   nominalAngsuran: number
   tanggalRencanaLunas: string
+  namaWaliMurid: string
+  noWaAktif: string
+  alasanBelumLunas: string
+  nominalCicilanPascaAsas: string
+  nominalCicilanAngka: number
+  rencanaPenyelesaian: string
   statusPersetujuan: StatusPengajuanKeringanan
   nomorSuratRekomendasi: string
   alasanPengajuan: string
@@ -27,6 +33,12 @@ export type PengajuanKeringanan = {
   diputuskanPada: string
   suratResmiIsi: string
   suratResmiDikirimPada: string
+}
+
+export function labelStatusPengajuanKeringanan(status: StatusPengajuanKeringanan) {
+  if (status === 'menunggu_persetujuan') return 'Menunggu persetujuan'
+  if (status === 'disetujui') return 'Telah disetujui'
+  return 'Ditolak'
 }
 
 export type InputPengajuanKeringanan = {
@@ -42,7 +54,7 @@ export type InputPengajuanKeringanan = {
 
 const TABEL = 'tabel_pengajuan_keringanan'
 const KOLOM =
-  'id,dibuat_pada,unit,nis,nama_siswa,kelas,nominal_tunggakan,nomor_surat,kesanggupan_bayar,tanggal_rencana_lunas,alasan_pengajuan,jenis_kegiatan,mekanisme_pelunasan,nominal_angsuran,status_persetujuan,catatan_kepsek,catatan_keputusan,tanggal_persetujuan,nomor_surat_rekomendasi,surat_resmi_isi,surat_resmi_dikirim_pada'
+  'id,dibuat_pada,unit,nis,nama_siswa,kelas,nominal_tunggakan,nomor_surat,kesanggupan_bayar,tanggal_rencana_lunas,alasan_pengajuan,jenis_kegiatan,mekanisme_pelunasan,nominal_angsuran,status_persetujuan,catatan_kepsek,catatan_keputusan,tanggal_persetujuan,nomor_surat_rekomendasi,surat_resmi_isi,surat_resmi_dikirim_pada,nama_wali_murid,no_wa_aktif,alasan_belum_lunas,nominal_cicilan_pasca_asas,nominal_cicilan_angka,rencana_penyelesaian'
 
 function lempar(error: { message?: string } | null, cadangan: string): never {
   throw new Error(error?.message || cadangan)
@@ -58,9 +70,9 @@ function angkaNis(nilai: string) {
 
 function normalStatus(nilai: unknown): StatusPengajuanKeringanan | null {
   const teks = String(nilai || '').trim().toLowerCase()
-  if (teks === 'pending') return 'Pending'
-  if (teks === 'disetujui') return 'Disetujui'
-  if (teks === 'ditolak') return 'Ditolak'
+  if (teks === 'pending' || teks === 'menunggu_persetujuan') return 'menunggu_persetujuan'
+  if (teks === 'disetujui') return 'disetujui'
+  if (teks === 'ditolak') return 'ditolak'
   return null
 }
 
@@ -104,6 +116,12 @@ function petakan(row: Record<string, unknown>): PengajuanKeringanan | null {
     mekanismePelunasan,
     nominalAngsuran: angkaAngsuran(row),
     alasanPengajuan: String(row.alasan_pengajuan || ''),
+    namaWaliMurid: String(row.nama_wali_murid || ''),
+    noWaAktif: String(row.no_wa_aktif || ''),
+    alasanBelumLunas: String(row.alasan_belum_lunas || ''),
+    nominalCicilanPascaAsas: String(row.nominal_cicilan_pasca_asas || ''),
+    nominalCicilanAngka: Number(row.nominal_cicilan_angka) || 0,
+    rencanaPenyelesaian: String(row.rencana_penyelesaian || ''),
     tanggalRencanaLunas: String(row.tanggal_rencana_lunas || ''),
     statusPersetujuan: status,
     nomorSuratRekomendasi: String(row.nomor_surat_rekomendasi || ''),
@@ -148,6 +166,40 @@ export function tanggalSuratResmiWali(item: PengajuanKeringanan) {
 
 export function rupiahKeringanan(nilai: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai)
+}
+
+/** Pengajuan dari formulir Portal Wali (bagian A–D), bukan format kesanggupan lama saja. */
+export function pengajuanIsianFormWaliAd(item: PengajuanKeringanan) {
+  return Boolean(
+    item.namaWaliMurid.trim() ||
+      item.noWaAktif.trim() ||
+      item.alasanBelumLunas.trim() ||
+      item.nominalCicilanPascaAsas.trim() ||
+      item.nominalCicilanAngka > 0 ||
+      item.rencanaPenyelesaian.trim(),
+  )
+}
+
+export function labelJenisKegiatanPengajuan(jenis?: string | null) {
+  const teks = String(jenis || '').trim()
+  if (!teks) return ''
+  if (/^mengikuti\b/i.test(teks)) return teks
+  return `Mengikuti ${teks}`
+}
+
+/** B — alasan belum lunas; fallback `alasan_pengajuan` hanya untuk pengajuan lama. */
+export function teksAlasanAdministrasiBelumSelesai(item: PengajuanKeringanan) {
+  if (item.alasanBelumLunas.trim()) return item.alasanBelumLunas.trim()
+  if (!pengajuanIsianFormWaliAd(item) && item.alasanPengajuan.trim()) return item.alasanPengajuan.trim()
+  return ''
+}
+
+/** C — nominal cicilan pasca ASAS (teks wali atau angka terstruktur). */
+export function teksNominalCicilanPascaAsas(item: PengajuanKeringanan) {
+  const teks = item.nominalCicilanPascaAsas.trim()
+  if (teks) return teks
+  if (item.nominalCicilanAngka > 0) return rupiahKeringanan(item.nominalCicilanAngka)
+  return ''
 }
 
 export function teksPelunasanPengajuan(item: Pick<PengajuanKeringanan, 'kesanggupanBayar' | 'mekanismePelunasan' | 'nominalAngsuran'>) {
@@ -303,7 +355,7 @@ async function nomorRekomendasiBerikutnya(sekarang: Date) {
   const sempit = await supabase
     .from(TABEL)
     .select('tanggal_persetujuan,diputuskan_pada,dibuat_pada')
-    .eq('status_persetujuan', 'Disetujui')
+    .in('status_persetujuan', ['disetujui', 'Disetujui'])
     .order('dibuat_pada', { ascending: false })
     .limit(1000)
   const longgar = sempit.error
@@ -327,9 +379,9 @@ function bagianJakartaAman(iso: unknown) {
   return `${bagian.tahun}-${bagian.bulan}`
 }
 
-export async function putuskanPengajuan(id: string, status: 'Disetujui' | 'Ditolak', catatan = '') {
+export async function putuskanPengajuan(id: string, status: 'disetujui' | 'ditolak', catatan = '') {
   if (!id) throw new Error('Pengajuan belum dipilih.')
-  if (status !== 'Disetujui' && status !== 'Ditolak') throw new Error('Status keputusan tidak valid.')
+  if (status !== 'disetujui' && status !== 'ditolak') throw new Error('Status keputusan tidak valid.')
   const ada = await ambilBaris(
     (kolom) => supabase.from(TABEL).select(kolom).eq('id', id).maybeSingle(),
     'Pengajuan belum dapat diputuskan.',
@@ -337,7 +389,7 @@ export async function putuskanPengajuan(id: string, status: 'Disetujui' | 'Ditol
   const mentah = (ada || {}) as Record<string, unknown>
   const sekarangBaris = petakan(mentah)
   if (!sekarangBaris) throw new Error('Pengajuan tidak ditemukan.')
-  if (sekarangBaris.statusPersetujuan !== 'Pending') throw new Error('Pengajuan ini sudah diputuskan.')
+  if (sekarangBaris.statusPersetujuan !== 'menunggu_persetujuan') throw new Error('Pengajuan ini sudah diputuskan.')
 
   const saat = new Date()
   const cap = saat.toISOString()
@@ -348,7 +400,7 @@ export async function putuskanPengajuan(id: string, status: 'Disetujui' | 'Ditol
   if ('tanggal_persetujuan' in mentah || !('diputuskan_pada' in mentah)) dasar.tanggal_persetujuan = cap
   if ('diputuskan_pada' in mentah || !('tanggal_persetujuan' in mentah)) dasar.diputuskan_pada = cap
   if ('diperbarui_pada' in mentah) dasar.diperbarui_pada = cap
-  if (status === 'Disetujui') dasar.nomor_surat_rekomendasi = await nomorRekomendasiBerikutnya(saat)
+  if (status === 'disetujui') dasar.nomor_surat_rekomendasi = await nomorRekomendasiBerikutnya(saat)
 
   const percobaan = [
     dasar,
@@ -362,7 +414,7 @@ export async function putuskanPengajuan(id: string, status: 'Disetujui' | 'Ditol
       .from(TABEL)
       .update(patch)
       .eq('id', id)
-      .eq('status_persetujuan', 'Pending')
+      .in('status_persetujuan', ['Pending', 'menunggu_persetujuan'])
       .select('*')
       .maybeSingle()
     if (!error && data) {
