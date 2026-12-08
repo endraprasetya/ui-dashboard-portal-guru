@@ -1,8 +1,8 @@
 import {
   marginAtasLanjutanCetakMm,
   penutupRaporHalamanBerikutnya,
+  JARAK_CATATAN_TTD_MM,
   raporHqCetakDuaHalaman,
-  raporHqWajibSatuHalamanCetak,
   tempatTanggalPengesahanRaporHq,
   tinggiBarisTabelSurahMm,
   type DataCetakRaporTahfidz,
@@ -77,9 +77,8 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     motivasi: data.motivasi,
   }
   const kelasKunci = siswa.kelas || siswa.kelasTampil
-  const wajibSatuHalaman = raporHqWajibSatuHalamanCetak(kelasKunci)
   const duaHalaman = raporHqCetakDuaHalaman(kelasKunci, data.detail.length, narasiPenutup)
-  const tinggiBarisNilai = tinggiBarisTabelSurahMm(kelasKunci)
+  const tinggiBarisNilai = tinggiBarisTabelSurahMm(data.detail.length, narasiPenutup)
   const fontBaris = 12
   const kiri = 14
   const kanan = 196
@@ -115,7 +114,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   }]
 
   for (const row of baris) {
-    if (!wajibSatuHalaman && y + tinggiBarisNilai > batasBawah) {
+    if (y + tinggiBarisNilai > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
       y = yLanjutTabel
     }
@@ -176,20 +175,20 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     ['Capaian Target Hafalan', data.capaianTarget],
     ['Motivasi', data.motivasi],
   ]
-  let tinggiCatatanBaris = wajibSatuHalaman ? 5.5 : 6.35
-  let tinggiCatatanMin = wajibSatuHalaman ? 10 : 12
+  const tinggiCatatanBaris = 6.35
+  const tinggiCatatanMin = Math.max(12, (25 / 72) * 25.4 * 0.85)
   const potonganCatatan = catatan.map(([judul, isi]) => {
     const barisTeks = bungkus(isi || '-', 62)
     const tinggi = Math.max(tinggiCatatanMin, 5 + barisTeks.length * tinggiCatatanBaris)
     return { judul, barisTeks, tinggi }
   })
-  let jarakSurahCatatan = wajibSatuHalaman ? 5 : 12
-  let jarakCatatanTtd = wajibSatuHalaman ? 7 : 16
-  let tinggiTandaTangan = wajibSatuHalaman ? 38 : 46
+  const jarakSurahCatatan = 12
+  const jarakCatatanTtd = JARAK_CATATAN_TTD_MM
+  const tinggiTandaTangan = 46
   const tinggiPenutup =
     jarakSurahCatatan + potonganCatatan.reduce((jumlah, item) => jumlah + item.tinggi, 0) + jarakCatatanTtd + tinggiTandaTangan
   const pindahHalaman = penutupRaporHalamanBerikutnya(kelasKunci, data.detail.length, narasiPenutup)
-  if (!wajibSatuHalaman && (pindahHalaman || y + tinggiPenutup > batasBawah)) {
+  if (pindahHalaman || y + tinggiPenutup > batasBawah) {
     pdf.addPage([210, 330], 'portrait')
     y = marginAtasLanjutanCetakMm(pindahHalaman)
   } else {
@@ -199,7 +198,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const marginHalaman2 = () => marginAtasLanjutanCetakMm(true)
 
   for (const item of potonganCatatan) {
-    if (!wajibSatuHalaman && !pindahHalaman && y + item.tinggi > batasBawah) {
+    if (!pindahHalaman && y + item.tinggi > batasBawah) {
       pdf.addPage([210, 330], 'portrait')
       y = marginHalaman2()
     }
@@ -212,7 +211,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     y += item.tinggi
   }
 
-  if (!wajibSatuHalaman && !pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
+  if (!pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
     pdf.addPage([210, 330], 'portrait')
     y = marginHalaman2()
   } else {

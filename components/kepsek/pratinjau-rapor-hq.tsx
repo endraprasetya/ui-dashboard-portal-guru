@@ -180,7 +180,6 @@ export function PratinjauRaporHqKepsek({ baris, onTutup }: { baris: KirimRaporHq
             <LembarRaporTahfidzTersunting
               data={data}
               kelas={[baris.kelas]}
-              cetakDariModal
               onTersimpan={(berikutnya) => setData(berikutnya)}
             />
           ) : null}

@@ -114,22 +114,43 @@ function angka(value: unknown) {
 }
 
 /**
- * Di atas ambang ini rapor tidak lagi dipaksakan muat satu halaman.
- * Margin tetap normal; catatan dan tanda tangan pindah utuh ke halaman berikutnya.
+ * Di bawah ambang ini rapor WAJIB satu halaman (tanpa page break penutup).
+ */
+export const BATAS_SURAH_WAJIB_SATU_HALAMAN = 10
+
+/**
+ * Mulai ambang ini (>=) rapor layout dua halaman: baris 25pt, penutup di halaman 2.
  */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
 
-/** Tinggi baris/kotak tabel surah (px, setara CSS cetak). */
-export const TINGGI_BARIS_TABEL_SURAH_PX = 25
+/** Tinggi baris tabel surah saat rapor ≤20 surah (satu halaman) — Times New Roman 12pt. */
+export const TINGGI_BARIS_TABEL_SURAH_SATU_HALAMAN_PT = 20
 
-/** Sama untuk layout dua halaman agar konsisten. */
-export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX = 25
+/** Tinggi baris tabel surah saat >20 surah atau layout dua halaman — Times New Roman 12pt. */
+export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT = 25
+
+/** @deprecated Gunakan tinggiBarisTabelSurahPt(jumlahSurah) */
+export const TINGGI_BARIS_TABEL_SURAH_PT = TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
+
+/** Alias px setara baris satu halaman pada layar. */
+export const TINGGI_BARIS_TABEL_SURAH_PX = TINGGI_BARIS_TABEL_SURAH_SATU_HALAMAN_PT
+
+export const TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PX = TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
+
+/** Jarak vertikal tabel catatan → blok tanda tangan (mm, setara CSS cetak). */
+export const JARAK_CATATAN_TTD_MM = 18
 
 /** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
 export const MARGIN_ATAS_HALAMAN_2_MM = 25.4
 
-/** Tinggi isi kira-kira yang masih muat satu lembar folio (330 mm) termasuk header, tabel, catatan, dan TTD. */
-const BATAS_TINGGI_SATU_HALAMAN_MM = 298
+/** Folio F4; dialog Print Chrome/Edge “Default” mengurangi area cetak ~10 mm atas+bawah. */
+const TINGGI_FOLIO_MM = 330
+const MARGIN_BROWSER_PRINT_DEFAULT_MM = 20
+
+function tinggiIsiSatuHalamanEfektifMm(kompak: boolean) {
+  const paddingVertikal = kompak ? 22 : 28
+  return TINGGI_FOLIO_MM - MARGIN_BROWSER_PRINT_DEFAULT_MM - paddingVertikal
+}
 
 export function tingkatKelasRaporHq(kelas?: string | null) {
   const sumber = String(kelas || '').trim()
@@ -163,34 +184,49 @@ function perkiraanTinggiPenutupRaporMm(narasi?: NarasiPenutupRaporHq) {
     const baris = Math.max(1, Math.ceil(panjang / 62))
     total += Math.max(tinggiKotakMin, 5 + baris * tinggiBarisNarasi)
   }
-  total += 16 + 46
+  total += JARAK_CATATAN_TTD_MM + 46
   return total
 }
 
-export function perkiraanTinggiRaporMm(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
-  const tinggiBaris = tinggiBarisTabelSurahMm()
+export function tinggiBarisTabelSurahPt(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
+  if (jumlahSurah >= BATAS_SURAH_LAYOUT_PADAT) return TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
+  if (jumlahSurah < BATAS_SURAH_WAJIB_SATU_HALAMAN) {
+    const batas = tinggiIsiSatuHalamanEfektifMm(true)
+    for (const pt of [20, 18, 17, 16]) {
+      if (perkiraanTinggiRaporMm(jumlahSurah, narasi, pt) <= batas) return pt
+    }
+    return 16
+  }
+  return TINGGI_BARIS_TABEL_SURAH_SATU_HALAMAN_PT
+}
+
+export function perkiraanTinggiRaporMm(
+  jumlahSurah: number,
+  narasi?: NarasiPenutupRaporHq,
+  tinggiBarisPt?: number,
+) {
+  const pt = tinggiBarisPt ?? tinggiBarisTabelSurahPt(jumlahSurah)
+  const tinggiBaris = (pt / 72) * 25.4
   const barisTabel = Math.max(jumlahSurah, 1) + 4
   return 55 + 14 + barisTabel * tinggiBaris + perkiraanTinggiPenutupRaporMm(narasi)
 }
 
 /**
- * Penutup (catatan + TTD) pindah ke halaman 2:
- * - Kelas 3–6: tidak pernah (layout kompak cetak).
- * - Kelas 1–2: hanya bila perkiraan konten tidak muat satu lembar atau surah sangat banyak.
+ * Penutup (catatan + TTD) di halaman 2:
+ * - &lt;10 surah: tidak pernah
+ * - ≥20 surah: selalu
+ * - 10–19 surah: hanya jika perkiraan konten (baris adaptif) tidak muat satu lembar
  */
 export function penutupRaporHalamanBerikutnya(
-  kelas: string,
+  _kelas: string,
   jumlahSurah: number,
   narasi?: NarasiPenutupRaporHq,
 ) {
-  if (raporHqWajibSatuHalamanCetak(kelas)) return false
-  const tingkat = tingkatKelasRaporHq(kelas)
-  if (tingkat === 1 || tingkat === 2) {
-    if (jumlahSurah > BATAS_SURAH_LAYOUT_PADAT) return true
-    return perkiraanTinggiRaporMm(jumlahSurah, narasi) > BATAS_TINGGI_SATU_HALAMAN_MM
-  }
-  if (jumlahSurah > BATAS_SURAH_LAYOUT_PADAT) return true
-  return perkiraanTinggiRaporMm(jumlahSurah, narasi) > BATAS_TINGGI_SATU_HALAMAN_MM
+  if (jumlahSurah < BATAS_SURAH_WAJIB_SATU_HALAMAN) return false
+  if (jumlahSurah >= BATAS_SURAH_LAYOUT_PADAT) return true
+  const barisPt = tinggiBarisTabelSurahPt(jumlahSurah, narasi)
+  const batas = tinggiIsiSatuHalamanEfektifMm(false)
+  return perkiraanTinggiRaporMm(jumlahSurah, narasi, barisPt) > batas
 }
 
 /** Rapor HQ yang dicetak dua halaman (penutup di halaman 2); layout 1 halaman tidak pakai ini. */
@@ -198,9 +234,8 @@ export function raporHqCetakDuaHalaman(kelas: string, jumlahSurah: number, naras
   return penutupRaporHalamanBerikutnya(kelas, jumlahSurah, narasi)
 }
 
-export function tinggiBarisTabelSurahMm(kelas?: string | null) {
-  if (raporHqWajibSatuHalamanCetak(kelas)) return (20 / 72) * 25.4
-  return (25 / 72) * 25.4
+export function tinggiBarisTabelSurahMm(jumlahSurah = 0, narasi?: NarasiPenutupRaporHq) {
+  return (tinggiBarisTabelSurahPt(jumlahSurah, narasi) / 72) * 25.4
 }
 
 export function marginAtasLanjutanCetakMm(penutupDiHalamanBerikutnya: boolean) {
