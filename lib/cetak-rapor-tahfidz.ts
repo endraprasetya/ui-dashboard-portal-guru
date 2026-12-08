@@ -1,4 +1,8 @@
-import { labelPembimbingDariDaftarPeran, labelPembimbingDariRole, roleDariSesiPengguna } from '@/lib/label-pembimbing'
+import {
+  labelPembimbingDariRole,
+  labelPembimbingDariRoleDanNama,
+  roleDariSesiPengguna,
+} from '@/lib/label-pembimbing'
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { resolveIdentitasSiswaCetak, resolveNoAbsenSiswaCetak } from '@/lib/identitas-siswa-cetak'
@@ -274,13 +278,12 @@ async function resolvePembimbingCetakRapor(opts: {
   if (guru) {
     pembimbing = normalisasiGelarNama(teks(guru.nama_lengkap))
     if (!pembimbing) pembimbing = teks(guru.target_id) || teks(guru.username) || targetId
-    if (guru.role != null && String(guru.role).trim()) {
-      labelPembimbing = labelPembimbingDariDaftarPeran([guru.role])
-    }
+    labelPembimbing = labelPembimbingDariRoleDanNama(guru.role, pembimbing)
     return { pembimbing, labelPembimbing }
   }
 
   pembimbing = /^U\d/i.test(targetId) ? targetId : normalisasiGelarNama(targetId) || targetId
+  labelPembimbing = labelPembimbingDariRoleDanNama('', pembimbing)
   return { pembimbing, labelPembimbing }
 }
 
