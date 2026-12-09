@@ -119,7 +119,7 @@ const URUTAN_ABSEN_PUTRI: Record<string, readonly string[]> = {
     'TSABITA IFADATA',
     'TSALITSA NAUFALYN FIKRIA RABBANI',
     "ZOYA AZ'ZAHRA",
-    'Hansa Qonitah',
+    'Hasna Qonitah',
   ],
   '4D': [
     'Aisyah Amaturrahman Mubarok',
@@ -203,6 +203,35 @@ const URUTAN_ABSEN_PUTRI: Record<string, readonly string[]> = {
     'AFIQAH NUR SHAKILA',
     'SHAKILA ALIVIA LUBNA SUPARNO',
   ],
+  '6D': [
+    'ADIIBAH',
+    'AINAYYA ASKANAH ZAHIDA',
+    'AISYAH QONITAH HAAFIZHOH ASANSA',
+    'ALMEERA ANANDITA QOTRUNNADA',
+    'ANNAVYA CHESA ANANDAYU',
+    'Aqilah Nur Hafizah',
+    'ATHIFA FARIHAN SAKHI',
+    'AZRA ZIA ALESHA',
+    'FELLA DANISH FATISYA',
+    'HANA HANIFAH',
+    'JIHAN TALITA ULFA',
+    'KARIMAH KAMILIYA LATHIFAH',
+    'KHAYLA MUTIA RAMADHANI',
+    'MARYAM HANIAH',
+    'MARYAM IZZATUNISAA',
+    'NAURA KARIMATUNNISA AHMAD',
+    "NU'MA SUHAILA",
+    'RUQOYYAH ALATSARIYAH',
+    'SALMA',
+    'SINARI AWAN PUTIH',
+    'SYAFIRA SYAFINATUN NISA\'',
+    'SYIFAUN HASNA',
+    'UFAIRA KHAIRA SHIFWA',
+    'WAHYU ALIFA LISTYORINI',
+    'ZAFRINA WAFA DINILLAH',
+    'ZAHIDAH AZ-ZAHRA',
+    'KAFIYA AMALIA PUTRI',
+  ],
 }
 
 const NIS_MURID_PINDAH = new Set(['1831', '1891'])
@@ -246,6 +275,16 @@ export function normalNamaCocok(nama?: string | null) {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** Ejaan lain yang tetap memakai nomor absen resmi yang sama. */
+const ALIAS_NAMA_ABSEN: Record<string, string> = {
+  'hansa qonitah': 'hasna qonitah',
+}
+
+function namaCocokAbsen(nama?: string | null) {
+  const normal = normalNamaCocok(nama)
+  return ALIAS_NAMA_ABSEN[normal] || normal
 }
 
 function namaSamaUrutanResmi(a: string, b: string) {
@@ -315,7 +354,7 @@ export function indeksUrutanAbsenResmi(nama: string, kelas: string, nis?: string
       if (daftar[i].nis && daftar[i].nis === nisNorm) return i
     }
   }
-  const n = normalNamaCocok(nama)
+  const n = namaCocokAbsen(nama)
   for (let i = 0; i < daftar.length; i++) {
     if (namaSamaUrutanResmi(n, normalNamaCocok(daftar[i].nama))) return i
   }

@@ -9,7 +9,9 @@ import {
   labelStatusPengajuanKeringanan,
   muatPengajuanUnit,
   pengajuanIsianFormWaliAd,
+  pengajuanPengambilanRaporAsas,
   putuskanPengajuan,
+  teksBagianPengambilanRapor,
   rupiahKeringanan,
   teksAlasanAdministrasiBelumSelesai,
   teksNominalCicilanPascaAsas,
@@ -28,24 +30,45 @@ function kelasStatus(status: StatusPengajuanKeringanan) {
   return 'bg-amber-100 text-amber-900'
 }
 
-function BarisIsianForm({ huruf, judul, isi }: { huruf: string; judul: string; isi: string }) {
+function BarisIsianForm({ huruf, judul, isi, paksa }: { huruf: string; judul: string; isi: string; paksa?: boolean }) {
   const teks = isi.trim()
-  if (!teks) return null
+  if (!teks && !paksa) return null
   return (
     <div className="mt-2 first:mt-0">
       <p className="text-[10px] font-extrabold uppercase tracking-wide text-sky-900">
         {huruf}. {judul}
       </p>
-      <p className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-800">{teks}</p>
+      <p className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-800">{teks || '—'}</p>
     </div>
   )
 }
 
 function KolomKesanggupanPengajuan({ item }: { item: PengajuanKeringanan }) {
   const formAd = pengajuanIsianFormWaliAd(item)
+  const pengambilanRapor = pengajuanPengambilanRaporAsas(item)
   const kegiatan = labelJenisKegiatanPengajuan(item.jenisKegiatan)
 
-  if (formAd) {
+  if (pengambilanRapor) {
+    const bagian = teksBagianPengambilanRapor(item)
+    return (
+      <div className="space-y-0.5">
+        {kegiatan ? (
+          <p className="mb-1 rounded-lg bg-sky-50 px-2 py-1 text-[11px] font-extrabold text-sky-950">{kegiatan}</p>
+        ) : null}
+        <BarisIsianForm huruf="A" judul="Nama wali murid dan nomor WhatsApp aktif" isi={bagian.identitas} paksa />
+        <BarisIsianForm huruf="B" judul="Alasan belum dapat menyelesaikan administrasi" isi={bagian.alasan} paksa />
+        <BarisIsianForm huruf="C" judul="Nominal cicilan setelah ASAS hingga pengisian formulir" isi={bagian.cicilan} paksa />
+        <BarisIsianForm huruf="D" judul="Rencana penyelesaian sisa kewajiban" isi={bagian.rencana} paksa />
+        {item.catatanKeputusan ? (
+          <p className="mt-2 text-[11px] text-rose-800">
+            <span className="font-bold">Catatan kepsek:</span> {item.catatanKeputusan}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (formAd && !/mengikuti\s+asas\b|mengikuti\s+asat\b/i.test(item.jenisKegiatan)) {
     const namaWali = item.namaWaliMurid.trim()
     const wa = item.noWaAktif.trim()
     const identitasWali =

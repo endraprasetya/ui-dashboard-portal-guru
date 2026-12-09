@@ -180,10 +180,14 @@ export function pengajuanIsianFormWaliAd(item: PengajuanKeringanan) {
   )
 }
 
+export function pengajuanPengambilanRaporAsas(item: Pick<PengajuanKeringanan, 'jenisKegiatan'>) {
+  return /pengambilan\s+rapor\s+asas/i.test(String(item.jenisKegiatan || ''))
+}
+
 export function labelJenisKegiatanPengajuan(jenis?: string | null) {
   const teks = String(jenis || '').trim()
   if (!teks) return ''
-  if (/^mengikuti\b/i.test(teks)) return teks
+  if (/pengambilan\s+rapor/i.test(teks) || /^mengikuti\b/i.test(teks)) return teks
   return `Mengikuti ${teks}`
 }
 
@@ -194,11 +198,27 @@ export function teksAlasanAdministrasiBelumSelesai(item: PengajuanKeringanan) {
   return ''
 }
 
-/** C — nominal cicilan pasca ASAS (teks wali atau angka terstruktur). */
+/** A–D untuk Pengambilan rapor ASAS, dengan cadangan kolom lama bila isian baru kosong. */
+export function teksBagianPengambilanRapor(item: PengajuanKeringanan) {
+  const nama = item.namaWaliMurid.trim()
+  const wa = item.noWaAktif.trim()
+  const identitas =
+    nama && wa ? `${nama} · WhatsApp ${wa}` : nama || (wa ? `WhatsApp ${wa}` : '')
+  const alasan = item.alasanBelumLunas.trim() || item.alasanPengajuan.replace(/^\[[^\]]+\]\s*/, '').trim()
+  const cicilanKhusus = teksNominalCicilanPascaAsas(item)
+  const cicilan = cicilanKhusus || (item.nominalAngsuran > 0 || item.mekanismePelunasan.trim() ? teksPelunasanPengajuan(item) : '')
+  const rencana = item.rencanaPenyelesaian.trim() || formatWaktuKeringanan(item.tanggalRencanaLunas)
+  return { identitas, alasan, cicilan, rencana }
+}
+
+/** C — nominal cicilan pasca ASAS, termasuk nominal kustom. */
 export function teksNominalCicilanPascaAsas(item: PengajuanKeringanan) {
   const teks = item.nominalCicilanPascaAsas.trim()
+  const angka = item.nominalCicilanAngka > 0 ? rupiahKeringanan(item.nominalCicilanAngka) : ''
+  const angkaPolos = String(item.nominalCicilanAngka || '')
+  if (teks && angka && !teks.replace(/\D/g, '').includes(angkaPolos)) return `${teks} · ${angka}`
   if (teks) return teks
-  if (item.nominalCicilanAngka > 0) return rupiahKeringanan(item.nominalCicilanAngka)
+  if (angka) return angka
   return ''
 }
 

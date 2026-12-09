@@ -7,7 +7,7 @@ import {
   tinggiBarisTabelSurahMm,
   type DataCetakRaporTahfidz,
 } from '@/lib/cetak-rapor-tahfidz'
-import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
+import { namaTampilPembimbingRapor, normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { formatTeksNisNisn } from '@/lib/identitas-siswa-cetak'
 import { labelPengampuRaporHq } from '@/lib/label-pembimbing'
 import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
@@ -176,7 +176,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     ['Capaian Target Hafalan', data.capaianTarget],
     ['Motivasi', data.motivasi],
   ]
-  const tinggiCatatanBaris = 6.35
+  const tinggiCatatanBaris = duaHalaman ? 6.35 : 4.87
   const tinggiCatatanMin = Math.max(12, (25 / 72) * 25.4 * 0.85)
   const potonganCatatan = catatan.map(([judul, isi]) => {
     const barisTeks = bungkus(isi || '-', 62)
@@ -223,7 +223,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const xKiri = 55
   const xKanan = 155
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama) || '........................'
-  const namaPengampu = normalisasiGelarNama(siswa.pembimbing) || '........................'
+  const namaPengampu = namaTampilPembimbingRapor(siswa.pembimbing) || '........................'
   const tempatTanggal = tempatTanggalPengesahanRaporHq(data.lokasi)
   const labelPembimbing = labelPengampuRaporHq(siswa.labelPembimbing, siswa.pembimbing)
   pdf.text('Mengetahui,', xKiri, y, { align: 'center' })

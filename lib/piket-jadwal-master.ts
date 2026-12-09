@@ -49,7 +49,7 @@ export const MASTER_JADWAL_PIKET: EntriMasterPiket[] = [
     'Nia Zahrotun Niam',
     'Dewi Nurmalasari',
   ]),
-  ...baris(2, gerbang, ['Ima Karmila, S.Pd', 'Ambar Novitasari, S.Pd', 'Aisyah Fithri', 'Dian Aprilia Kartikaningrum']),
+  ...baris(2, gerbang, ['Ima Karmila Karim, S.Pd.I', 'Ambar Novitasari, S.Pd', 'Aisyah Fithri', 'Dian Aprilia Kartikaningrum']),
   ...baris(3, gerbang, ['Suginem, S.Pd', 'Titik Retno Palupi, A.Md.Kes', 'Asiyah', 'Wiwin Sri Rejeki, A.Ma']),
   ...baris(4, gerbang, ["Mustami'ah", 'Siswati, S.Pd', 'Riskha Fatmaningrum, S.Pd', 'Warsi, S.Pd']),
   ...baris(6, gerbang, ['Erni Fasichah, S.Pd', 'Shabrina Silmi, B.A', 'Imilda, S.Si', 'Rita Fatmawati']),

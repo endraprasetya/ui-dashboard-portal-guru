@@ -26,7 +26,7 @@ create table if not exists public.absensi_kegiatan_khusus (
       'Lembur',
       'Rapat Khusus',
       'Perjalanan Dinas',
-      'Jam Tambahan'
+      'Jam Pengganti'
     )
   )
 );
@@ -47,6 +47,24 @@ end $$;
 
 alter table public.absensi_kegiatan_khusus
   add column if not exists jam_selesai text;
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists total_menit integer;
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists jumlah_jp integer;
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists menit_per_jp integer;
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists jam_pelajaran integer[];
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists tanda_tangan text;
+
+alter table public.absensi_kegiatan_khusus
+  add column if not exists detail_jam_bimbel jsonb;
 
 create index if not exists idx_absensi_kegiatan_unit_tanggal
   on public.absensi_kegiatan_khusus (unit, tanggal_kegiatan desc);

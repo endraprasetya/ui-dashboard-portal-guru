@@ -1,3 +1,10 @@
+import { normNamaPembimbing } from '@/lib/niy-pembimbing'
+
+/** Nama tampil resmi di tanda tangan rapor HQ bila data sumber tanpa gelar atau nama panggilan. */
+const NAMA_TAMPIL_PEMBIMBING_RAPOR: ReadonlyArray<readonly [string, string]> = [
+  ['ima karmila', 'Ima Karmila Karim, S.Pd.I'],
+]
+
 /** Normalisasi gelar pada nama penandatangan cetak (tanpa titik ganda). */
 export function normalisasiGelarNama(nama?: string | null) {
   let s = String(nama ?? '')
@@ -22,4 +29,15 @@ export function normalisasiGelarNama(nama?: string | null) {
   s = s.replace(/\.{2,}/g, '.')
   s = s.replace(/,\s*,/g, ', ')
   return s.trim()
+}
+
+/** Nama pembimbing yang dicetak di rapor HQ, termasuk gelar resmi. */
+export function namaTampilPembimbingRapor(nama?: string | null) {
+  const dasar = normalisasiGelarNama(nama)
+  const norm = normNamaPembimbing(dasar)
+  if (!norm) return dasar
+  for (const [kunci, tampil] of NAMA_TAMPIL_PEMBIMBING_RAPOR) {
+    if (norm === kunci || norm.startsWith(`${kunci} `)) return tampil
+  }
+  return dasar
 }

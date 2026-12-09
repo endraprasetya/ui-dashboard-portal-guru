@@ -1,16 +1,22 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Send } from 'lucide-react'
 import { todayInputValue } from '@/lib/jurnal'
 import {
+  JP_BIMBEL,
   KATEGORI_KEGIATAN_KHUSUS,
+  MENIT_AWAL_PER_JP_BIMBEL,
+  detailBimbelLengkap,
   identitasKegiatan,
   lihatSemuaKegiatan,
   muatKegiatanKhusus,
   ringkasKegiatan,
   simpanKegiatanKhusus,
+  susunDetailBimbel,
+  totalMenitBimbel,
   type BarisKegiatanKhusus,
+  type DetailJamBimbel,
   type KategoriKegiatanKhusus,
 } from '@/lib/absensi-kegiatan-khusus'
 
@@ -40,6 +46,12 @@ export function AbsensiKegiatanKhusus({
   const [uraian, setUraian] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [pratinjau, setPratinjau] = useState('')
+  const [modalBimbel, setModalBimbel] = useState(false)
+  const [menitPerJp, setMenitPerJp] = useState(MENIT_AWAL_PER_JP_BIMBEL)
+  const [jpDipilih, setJpDipilih] = useState<number[]>([])
+  const [detailBimbel, setDetailBimbel] = useState<DetailJamBimbel | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const menggambar = useRef(false)
   const [mengirim, setMengirim] = useState(false)
   const [pesan, setPesan] = useState('')
   const [galat, setGalat] = useState(false)
@@ -81,12 +93,104 @@ export function AbsensiKegiatanKhusus({
     }
   }, [identitas.unit, identitas.userId, lihatUnit, mode, tanggal, bulan, kategoriFilter, penyegar])
 
+  useEffect(() => {
+    if (!modalBimbel) return
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    ctx.lineWidth = 2.2
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = '#0f172a'
+  }, [modalBimbel])
+
   const ringkas = ringkasKegiatan(baris)
+  const totalMenitModal = totalMenitBimbel(jpDipilih.length, menitPerJp)
 
   const pilihFoto = (berkas: File | null) => {
     if (pratinjau) URL.revokeObjectURL(pratinjau)
     setFoto(berkas)
     setPratinjau(berkas ? URL.createObjectURL(berkas) : '')
+  }
+
+  const pilihKategori = (item: KategoriKegiatanKhusus) => {
+    setKategori(item)
+    if (item === 'Les Bimbel') {
+      setModalBimbel(true)
+      return
+    }
+    setDetailBimbel(null)
+  }
+
+  const pilihJp = (jp: number) => {
+    setJpDipilih((sekarang) => (sekarang.includes(jp) ? sekarang.filter((item) => item !== jp) : [...sekarang, jp].sort((a, b) => a - b)))
+  }
+
+  const posisiKanvas = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    if (!canvas) return [0, 0]
+    const rect = canvas.getBoundingClientRect()
+    return [((event.clientX - rect.left) * canvas.width) / rect.width, ((event.clientY - rect.top) * canvas.height) / rect.height]
+  }
+
+  const mulaiTandaTangan = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    menggambar.current = true
+    canvas.setPointerCapture(event.pointerId)
+    const [x, y] = posisiKanvas(event)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+  }
+
+  const gambarTandaTangan = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!menggambar.current) return
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    const [x, y] = posisiKanvas(event)
+    ctx.lineTo(x, y)
+    ctx.stroke()
+  }
+
+  const selesaiTandaTangan = () => {
+    menggambar.current = false
+  }
+
+  const hapusTandaTangan = () => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+
+  const tandaTanganTerisi = () => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return ''
+    const pixel = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    const ada = pixel.some((nilai) => nilai !== 0)
+    return ada ? canvas.toDataURL('image/png') : ''
+  }
+
+  const simpanPengaturanBimbel = () => {
+    const tanda = tandaTanganTerisi()
+    const detail = susunDetailBimbel({
+      userId: identitas.userId,
+      nama: identitas.nama,
+      tanggal: tanggalKegiatan,
+      jamPelajaran: jpDipilih,
+      menitPerJp,
+      tandaTangan: tanda,
+    })
+    if (!detailBimbelLengkap(detail)) {
+      setGalat(true)
+      setPesan('Pilih minimal satu JP, isi menit per JP, lalu bubuhkan tanda tangan sebelum menyimpan Les Bimbel.')
+      return
+    }
+    setDetailBimbel(detail)
+    setKategori('Les Bimbel')
+    setModalBimbel(false)
+    setGalat(false)
+    setPesan(`Les Bimbel siap dikirim. Total jam mengajar: ${detail?.total_menit} menit (JP ${detail?.jam_pelajaran.join(', ')}).`)
   }
 
   const kirim = async () => {
@@ -98,6 +202,12 @@ export function AbsensiKegiatanKhusus({
     if (!foto) {
       setGalat(true)
       setPesan('Ambil foto selfie sebelum mengirim.')
+      return
+    }
+    if (kategori === 'Les Bimbel' && !detailBimbelLengkap(detailBimbel)) {
+      setGalat(true)
+      setPesan('Lengkapi modal Les Bimbel: pilih JP, menit per JP, dan tanda tangan.')
+      setModalBimbel(true)
       return
     }
     if (!tanggalKegiatan) {
@@ -115,6 +225,7 @@ export function AbsensiKegiatanKhusus({
       jamSelesai,
       uraian,
       foto,
+      detailBimbel,
     })
     setMengirim(false)
     if (hasil.error) {
@@ -128,6 +239,9 @@ export function AbsensiKegiatanKhusus({
     setJamMulai('')
     setJamSelesai('')
     setUraian('')
+    setDetailBimbel(null)
+    setJpDipilih([])
+    hapusTandaTangan()
     pilihFoto(null)
     setMode('harian')
     setTanggal(tanggalKegiatan)
@@ -181,16 +295,24 @@ export function AbsensiKegiatanKhusus({
                   <button
                     key={item}
                     type="button"
-                    onClick={() => setKategori(item)}
-                    className={`rounded-xl border px-3 py-3 text-left text-xs font-bold ${
+                    onClick={() => pilihKategori(item)}
+                    className={`rounded-xl border px-3 py-2 text-left leading-tight ${
                       aktif ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-emerald-400'
                     }`}
                   >
-                    {item}
+                    <span className="block text-xs font-bold">{item === 'Jam Pengganti' ? 'Jam Pengganti' : item}</span>
+                    {item === 'Jam Pengganti' ? (
+                      <span className={`mt-0.5 block text-[10px] font-medium ${aktif ? 'text-emerald-100' : 'text-slate-500'}`}>Guru Pengganti</span>
+                    ) : null}
                   </button>
                 )
               })}
             </div>
+            {detailBimbel ? (
+              <p className="mt-2 text-xs font-semibold text-emerald-800">
+                Total jam mengajar: {detailBimbel.total_menit} menit · JP {detailBimbel.jam_pelajaran.join(', ')} · {detailBimbel.nama_guru || identitas.nama}
+              </p>
+            ) : null}
           </div>
 
           <div>
@@ -345,7 +467,14 @@ export function AbsensiKegiatanKhusus({
                   {row.tanggal_kegiatan} · {row.jam_mulai || '-'}
                   {row.jam_selesai ? `–${row.jam_selesai}` : ''} · {row.unit}
                   {row.durasi_menit != null ? ` · ${formatDurasi(row.durasi_menit)}` : ''}
+                  {row.total_menit != null ? ` · total ${row.total_menit} menit` : ''}
                 </p>
+                {row.detail_jam_bimbel?.jam_pelajaran?.length ? (
+                  <p className="mt-1 text-xs text-slate-600">
+                    JP {row.detail_jam_bimbel.jam_pelajaran.join(', ')} · {row.detail_jam_bimbel.menit_per_jp} mnt/JP
+                    {row.detail_jam_bimbel.tanda_tangan || row.tanda_tangan ? ' · tanda tangan tersimpan' : ''}
+                  </p>
+                ) : null}
                 {row.uraian ? <p className="mt-1 text-xs text-slate-600">{row.uraian}</p> : null}
               </div>
               {row.foto_selfie_url ? (
@@ -359,6 +488,68 @@ export function AbsensiKegiatanKhusus({
           ))}
         </ul>
       </section>
+      {modalBimbel ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-3 sm:items-center">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-xl" role="dialog" aria-labelledby="judul-les-bimbel">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Absensi Kegiatan Khusus</p>
+            <h3 id="judul-les-bimbel" className="text-base font-black text-slate-900">Les Bimbel</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {identitas.nama || 'Guru login'} · {tanggalKegiatan || 'tanggal belum diisi'}
+            </p>
+            <p className="mt-2 text-sm font-extrabold text-slate-800">Total jam mengajar : {totalMenitModal} menit</p>
+            <p className="mt-1 text-xs text-slate-500">Pilih satu atau beberapa jam pelajaran yang Anda ajar. Maksimal 5 JP.</p>
+            <div className="mt-3 grid grid-cols-5 gap-2">
+              {JP_BIMBEL.map((jp) => {
+                const aktif = jpDipilih.includes(jp)
+                return (
+                  <button
+                    key={jp}
+                    type="button"
+                    onClick={() => pilihJp(jp)}
+                    className={`rounded-xl border px-1 py-2 text-center text-[11px] font-bold ${aktif ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-800'}`}
+                  >
+                    JP {jp}
+                  </button>
+                )
+              })}
+            </div>
+            <label className="mt-3 block text-xs font-bold text-slate-600">
+              Menit tiap jam pelajaran
+              <input
+                type="number"
+                min={1}
+                value={menitPerJp}
+                onChange={(event) => setMenitPerJp(Number(event.target.value))}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <div className="mt-3">
+              <p className="text-xs font-bold text-slate-700">Tanda tangan guru</p>
+              <canvas
+                ref={canvasRef}
+                width={320}
+                height={140}
+                onPointerDown={mulaiTandaTangan}
+                onPointerMove={gambarTandaTangan}
+                onPointerUp={selesaiTandaTangan}
+                onPointerLeave={selesaiTandaTangan}
+                className="mt-1 w-full touch-none rounded-lg border border-slate-300 bg-white"
+              />
+              <button type="button" onClick={hapusTandaTangan} className="mt-2 text-[11px] font-bold text-slate-500">
+                Hapus tanda tangan
+              </button>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setModalBimbel(false)} className="rounded-xl bg-slate-200 px-3 py-2 text-xs font-bold text-slate-700">
+                Tutup
+              </button>
+              <button type="button" onClick={simpanPengaturanBimbel} className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white">
+                Simpan Les Bimbel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

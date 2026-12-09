@@ -4,7 +4,7 @@ import {
   roleDariSesiPengguna,
 } from '@/lib/label-pembimbing'
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
-import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
+import { namaTampilPembimbingRapor, normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { resolveIdentitasSiswaCetak, resolveNoAbsenSiswaCetak } from '@/lib/identitas-siswa-cetak'
 import { normNamaPembimbing } from '@/lib/niy-pembimbing'
 import { daftarPembimbing } from '@/lib/siswa'
@@ -139,12 +139,6 @@ export const JARAK_CATATAN_TTD_MM = 18
 /** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
 export const MARGIN_ATAS_HALAMAN_2_MM = 25.4
 
-/**
- * Anggaran tinggi lembar F4 (330 mm) setelah margin dialog Print “Default” (~12,7 mm × 2)
- * dan padding cetak lembar satu halaman.
- */
-const ANGGARAN_SATU_HALAMAN_MM = 300
-
 export function tingkatKelasRaporHq(kelas?: string | null) {
   const sumber = String(kelas || '').trim()
   const angka = Number(
@@ -207,12 +201,9 @@ export function perkiraanTinggiSatuHalamanMm(jumlahSurah: number, narasi?: Naras
   return header + barisTabel * tinggiBaris + jarakTabelCatatan + perkiraanCatatanMm(narasi) + jarakCatatanTtd + tandaTangan + padding
 }
 
-export function tinggiBarisTabelSurahPt(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
+export function tinggiBarisTabelSurahPt(jumlahSurah: number, _narasi?: NarasiPenutupRaporHq) {
   if (raporSurahDuaHalaman(jumlahSurah)) return TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
-  for (const pt of [20, 18, 16, 15]) {
-    if (perkiraanTinggiSatuHalamanMm(jumlahSurah, narasi, pt) <= ANGGARAN_SATU_HALAMAN_MM) return pt
-  }
-  return 15
+  return TINGGI_BARIS_TABEL_SURAH_SATU_HALAMAN_PT
 }
 
 export function perkiraanTinggiRaporMm(
@@ -320,13 +311,13 @@ async function resolvePembimbingCetakRapor(opts: {
   let guru = await ambilGuruPembimbingSatu(targetId, true)
   if (!guru) guru = await ambilGuruPembimbingSatu(targetId, false)
   if (guru) {
-    pembimbing = normalisasiGelarNama(teks(guru.nama_lengkap))
+    pembimbing = namaTampilPembimbingRapor(teks(guru.nama_lengkap))
     if (!pembimbing) pembimbing = teks(guru.target_id) || teks(guru.username) || targetId
     labelPembimbing = labelPembimbingDariRoleDanNama(guru.role, pembimbing)
     return { pembimbing, labelPembimbing }
   }
 
-  pembimbing = /^U\d/i.test(targetId) ? targetId : normalisasiGelarNama(targetId) || targetId
+  pembimbing = /^U\d/i.test(targetId) ? targetId : namaTampilPembimbingRapor(targetId) || targetId
   labelPembimbing = labelPembimbingDariRoleDanNama('', pembimbing)
   return { pembimbing, labelPembimbing }
 }
