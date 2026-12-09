@@ -5,6 +5,8 @@ import {
   raporHqCetakDuaHalaman,
   tempatTanggalPengesahanRaporHq,
   tinggiBarisTabelSurahMm,
+  LEBAR_KOLOM_TABEL_RAPOR_HQ_MM,
+  UKURAN_KERTAS_RAPOR_HQ_MM,
   type DataCetakRaporTahfidz,
 } from '@/lib/cetak-rapor-tahfidz'
 import { namaTampilPembimbingRapor, normalisasiGelarNama } from '@/lib/format-nama-gelar'
@@ -47,9 +49,20 @@ function bungkus(teks: string, lebar: number) {
   return baris.length ? baris : ['-']
 }
 
+const F4 = [UKURAN_KERTAS_RAPOR_HQ_MM.lebar, UKURAN_KERTAS_RAPOR_HQ_MM.tinggi] as [number, number]
+const TENGAH_F4 = UKURAN_KERTAS_RAPOR_HQ_MM.lebar / 2
+
 export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<Blob> {
+  if (typeof window !== 'undefined') {
+    const { pdfRaporHqDariDom } = await import('@/lib/pdf-rapor-dari-dom')
+    return pdfRaporHqDariDom(data)
+  }
+  return buatPdfRaporTahfidzProgram(data)
+}
+
+async function buatPdfRaporTahfidzProgram(data: DataCetakRaporTahfidz): Promise<Blob> {
   const { jsPDF } = await import('jspdf')
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [210, 330] })
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: F4 })
   const { siswa } = data
   const namaSekolah = siswa.unit
     ? `SD ISLAM TERPADU AL MADINAH ${siswa.unit.toUpperCase()}`
@@ -58,7 +71,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
 
   pdf.setFont('times', 'bold')
   pdf.setFontSize(14)
-  const tengah = (teks: string, y: number) => pdf.text(teks, 105, y, { align: 'center' })
+  const tengah = (teks: string, y: number) => pdf.text(teks, TENGAH_F4, y, { align: 'center' })
   tengah('RAPOR TAHFIZHUL QUR\'AN', 18)
   tengah(data.judulAsesmen || data.asesmen || '-', 25)
   tengah(namaSekolah, 32)
@@ -81,10 +94,10 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const tinggiBarisNilai = tinggiBarisTabelSurahMm(data.detail.length, narasiPenutup)
   const fontBaris = 12
   const kiri = 14
-  const kanan = 196
-  const batasBawah = 316
+  const kanan = UKURAN_KERTAS_RAPOR_HQ_MM.lebar - 14
+  const batasBawah = UKURAN_KERTAS_RAPOR_HQ_MM.tinggi - 14
   const yLanjutTabel = marginAtasLanjutanCetakMm(false)
-  const col = [12, 16, 52, 28, 22, 16, 16, 14, 16]
+  const col = [...LEBAR_KOLOM_TABEL_RAPOR_HQ_MM]
   const headers1 = ['Juz', 'No.', 'Nama Surat', 'Surah', 'Kesalahan', 'Nilai', 'Tajwid', 'Adab', 'NA']
   let y = 64
 
@@ -116,7 +129,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   const wajibSatuHalaman = !duaHalaman
   for (const row of baris) {
     if (!wajibSatuHalaman && y + tinggiBarisNilai > batasBawah) {
-      pdf.addPage([210, 330], 'portrait')
+      pdf.addPage(F4, 'portrait')
       y = yLanjutTabel
     }
     const nama = row.rentangAyat ? `${row.namaSurat} (${row.rentangAyat})` : row.namaSurat
@@ -164,9 +177,9 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.rect(kiri, y, 138, 10)
   pdf.text('NILAI RAPOR : ((2 x Nilai Rata-Rata) + Nilai Target) / 3', kiri + 4, y + 6.5)
   pdf.setFillColor(34, 197, 94)
-  pdf.rect(kiri + 138, y, 44, 10, 'F')
-  pdf.setFontSize(14)
-  pdf.text(formatNilaiTarget(data.nilaiRapor), kiri + 160, y + 7, { align: 'center' })
+  pdf.rect(kiri + 138, y, kanan - kiri - 138, 10, 'F')
+  pdf.setFontSize(duaHalaman ? 14 : 12)
+  pdf.text(formatNilaiTarget(data.nilaiRapor), kiri + 138 + (kanan - kiri - 138) / 2, y + 7, { align: 'center' })
   y += 10
   pdf.setFontSize(12)
   pdf.setFont('times', 'bold')
@@ -183,14 +196,14 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
     const tinggi = Math.max(tinggiCatatanMin, 5 + barisTeks.length * tinggiCatatanBaris)
     return { judul, barisTeks, tinggi }
   })
-  const jarakSurahCatatan = 12
-  const jarakCatatanTtd = JARAK_CATATAN_TTD_MM
-  const tinggiTandaTangan = 46
+  const jarakSurahCatatan = duaHalaman ? 12 : 4
+  const jarakCatatanTtd = duaHalaman ? JARAK_CATATAN_TTD_MM : 8
+  const tinggiTandaTangan = duaHalaman ? 46 : 40
   const tinggiPenutup =
     jarakSurahCatatan + potonganCatatan.reduce((jumlah, item) => jumlah + item.tinggi, 0) + jarakCatatanTtd + tinggiTandaTangan
   const pindahHalaman = penutupRaporHalamanBerikutnya(kelasKunci, data.detail.length, narasiPenutup)
   if (pindahHalaman) {
-    pdf.addPage([210, 330], 'portrait')
+    pdf.addPage(F4, 'portrait')
     y = marginAtasLanjutanCetakMm(true)
   } else {
     y += jarakSurahCatatan
@@ -200,7 +213,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
 
   for (const item of potonganCatatan) {
     if (pindahHalaman && y + item.tinggi > batasBawah) {
-      pdf.addPage([210, 330], 'portrait')
+      pdf.addPage(F4, 'portrait')
       y = marginHalaman2()
     }
     pdf.setFont('times', 'bold')
@@ -213,7 +226,7 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   }
 
   if (pindahHalaman && y + jarakCatatanTtd + tinggiTandaTangan > batasBawah) {
-    pdf.addPage([210, 330], 'portrait')
+    pdf.addPage(F4, 'portrait')
     y = marginHalaman2()
   } else {
     y += jarakCatatanTtd
@@ -232,21 +245,67 @@ export async function buatPdfRaporTahfidz(data: DataCetakRaporTahfidz): Promise<
   pdf.text('Kepala Sekolah', xKiri, y, { align: 'center' })
   pdf.text(labelPembimbing, xKanan, y, { align: 'center' })
   y += 5
-  y += 18
+  y += duaHalaman ? 18 : 14
   pdf.setFont('times', 'bold')
-  pdf.text(namaKepsek, xKiri, y, { align: 'center' })
-  pdf.text(namaPengampu, xKanan, y, { align: 'center' })
+  pdf.setFontSize(11)
+  const lebarNama = 78
+  const barisKepsek = pdf.splitTextToSize(namaKepsek, lebarNama)
+  const barisPengampu = pdf.splitTextToSize(namaPengampu, lebarNama)
+  barisKepsek.forEach((baris, indeks) => pdf.text(baris, xKiri, y + indeks * 4.2, { align: 'center' }))
+  barisPengampu.forEach((baris, indeks) => pdf.text(baris, xKanan, y + indeks * 4.2, { align: 'center' }))
+  const barisTtd = Math.max(barisKepsek.length, barisPengampu.length)
+  pdf.setFontSize(12)
   const niyPembimbing = niyDariNamaPembimbing(namaPengampu)
+  const yNiy = y + barisTtd * 4.2 + 1
   if (data.kepsek.niy) {
     pdf.setFont('times', 'normal')
-    pdf.text(`NIY. ${data.kepsek.niy}`, xKiri, y + 5, { align: 'center' })
+    pdf.text(`NIY. ${data.kepsek.niy}`, xKiri, yNiy, { align: 'center' })
   }
   if (niyPembimbing) {
     pdf.setFont('times', 'normal')
-    pdf.text(`NIY. ${niyPembimbing}`, xKanan, y + 5, { align: 'center' })
+    pdf.text(`NIY. ${niyPembimbing}`, xKanan, yNiy, { align: 'center' })
   }
 
   return pdf.output('blob')
+}
+
+export function namaArsipRaporHq(input: { asesmen?: string; tahunAjaran?: string; kelas?: string; namaGuru?: string }) {
+  const potong = (nilai: string) =>
+    String(nilai || '')
+      .normalize('NFKD')
+      .replace(/[^\w\s-]+/g, '')
+      .trim()
+      .replace(/\s+/g, '_')
+  const asesmen = potong(input.asesmen || 'ASAS') || 'ASAS'
+  const digit = String(input.tahunAjaran || '2026/2027').replace(/\D/g, '')
+  const tahun =
+    digit.length >= 8 ? `${digit.slice(2, 4)}${digit.slice(6, 8)}` : digit.slice(0, 4) || '2627'
+  const kelas = potong(input.kelas || 'Kelas') || 'Kelas'
+  const namaUtuh = String(input.namaGuru || 'Guru').split(',')[0]?.trim() || 'Guru'
+  const guru = potong(namaUtuh) || 'Guru'
+  return `rapor_hq_${asesmen}_${tahun}_${kelas}_${guru}.zip`
+}
+
+export async function unduhArsipPdfRapor(
+  daftar: DataCetakRaporTahfidz[],
+  namaZip: string,
+  onProgres?: (index: number, nama: string) => void,
+) {
+  if (daftar.length === 0) throw new Error('Belum ada rapor yang dapat dikemas.')
+  const { default: JSZip } = await import('jszip')
+  const zip = new JSZip()
+  const terpakai = new Set<string>()
+  for (let i = 0; i < daftar.length; i++) {
+    const data = daftar[i]
+    onProgres?.(i + 1, data.siswa.nama)
+    const blob = await buatPdfRaporTahfidz(data)
+    let nama = namaBerkasRaporTahfidz(data.siswa.nama, data.asesmen || data.judulAsesmen)
+    if (terpakai.has(nama)) nama = nama.replace(/\.pdf$/i, `_${i + 1}.pdf`)
+    terpakai.add(nama)
+    zip.file(nama, await blob.arrayBuffer())
+  }
+  const arsip = await zip.generateAsync({ type: 'blob' })
+  unduhBlob(arsip, namaZip.endsWith('.zip') ? namaZip : `${namaZip}.zip`)
 }
 
 export function unduhBlob(blob: Blob, namaFile: string) {

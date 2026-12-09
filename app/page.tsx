@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Login } from '@/components/login'
+import { EditProfilGuru } from '@/components/edit-profil-guru'
 import { TahfidzRekap } from '@/components/tahfidz-rekap'
 import { TahfidzForm } from '@/components/tahfidz-form'
 import { QiroahForm } from '@/components/qiroah-form'
@@ -68,6 +69,7 @@ import {
 
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<any>(null)
+  const [editProfil, setEditProfil] = useState(false)
   const [currentView, setCurrentView] = useState<string>('dashboard')
   const [fokusRapor, setFokusRapor] = useState<{ idSiswa: string; asesmen: string } | null>(null)
   const [completedTodos, setCompletedTodos] = useState<string[]>([])
@@ -279,8 +281,17 @@ export default function Home() {
               </p>
               <p className="text-[11px] text-teal-600 font-medium">Semoga hari ini penuh keberkahan.</p>
             </div>
-            <div className="flex size-8 items-center justify-center rounded-full bg-amber-100 font-bold text-amber-800 text-xs">
-              {initials}
+            <div className="flex flex-col items-center gap-0.5">
+              <div className="flex size-8 items-center justify-center rounded-full bg-amber-100 font-bold text-amber-800 text-xs">
+                {initials}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditProfil(true)}
+                className="text-[10px] font-bold text-teal-700 hover:underline"
+              >
+                Edit Profil
+              </button>
             </div>
             <PusatNotifikasi
               semua={pusat.semua}
@@ -310,6 +321,9 @@ export default function Home() {
         <PortalGuruNav currentView={currentView} />
       </header>
 
+      {editProfil ? (
+        <EditProfilGuru user={currentUser} onTutup={() => setEditProfil(false)} onSimpan={setCurrentUser} />
+      ) : null}
       <main className={`mx-auto p-4 sm:p-6 space-y-6 ${currentView === 'absensi' || currentView === 'rekap_guru_bantu' || currentView === 'absensi_guru_bantu' || currentView === 'absensi_kegiatan_khusus' ? 'max-w-[96rem]' : currentView === 'jurnal' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {currentView === 'dashboard' && (
           <div className="space-y-6">

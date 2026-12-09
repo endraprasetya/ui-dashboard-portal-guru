@@ -8,7 +8,9 @@ import { bandingkanSiswaAbsenResmi, siapkanDaftarSiswaModulAktif } from '@/lib/s
 import { ASESMEN_TAHFIDZ } from '@/lib/materi-ujian-tahfidz'
 import { denganPenandatanganSesi, fetchCetakRaporTahfidz, type DataCetakRaporTahfidz } from '@/lib/cetak-rapor-tahfidz'
 import { cetakLembarRapor, GAYA_CETAK_RAPOR_TAHFIDZ, LembarRaporTahfidz } from '@/components/cetak-rapor-tahfidz'
-import { unduhSemuaPdfRapor } from '@/lib/unduh-pdf-rapor'
+import { namaArsipRaporHq, unduhArsipPdfRapor, unduhSemuaPdfRapor } from '@/lib/unduh-pdf-rapor'
+import { periodeAjaranSekarang } from '@/lib/rapor-tahfidz-nilai'
+import { teacherDisplayName } from '@/lib/qiroah'
 
 async function muatRaporBergiliran(siswa: Siswa[], asesmen: string) {
   const hasil: DataCetakRaporTahfidz[] = []
@@ -99,6 +101,34 @@ export function EksporRaporMassal({ asesmenAwal }: { asesmenAwal?: string }) {
     [daftar],
   )
 
+  const kelasSeragam = useMemo(() => {
+    const kelas = [...new Set(daftar.map((row) => row.siswa.kelasTampil || row.siswa.kelas).filter(Boolean))]
+    return kelas.length === 1 ? kelas[0] : 'binaan'
+  }, [daftar])
+
+  const handleArsip = async () => {
+    const sumber = siapCetak.length ? siapCetak : daftar
+    if (sumber.length === 0) return
+    const nama = namaArsipRaporHq({
+      asesmen,
+      tahunAjaran: periodeAjaranSekarang().tahunAjaran,
+      kelas: kelasSeragam,
+      namaGuru: teacherDisplayName(user),
+    })
+    setMengunduh(true)
+    setGalat('')
+    try {
+      await unduhArsipPdfRapor(sumber, nama, (index, namaSiswa) => {
+        setProgres(`Mengemas ${index}/${sumber.length}: ${namaSiswa}`)
+      })
+      setProgres(`Arsip ${nama} berhasil diunduh.`)
+    } catch (error) {
+      setGalat(error instanceof Error ? error.message : 'Gagal membuat arsip PDF.')
+    } finally {
+      setMengunduh(false)
+    }
+  }
+
   const handleUnduh = async () => {
     const sumber = siapCetak.length ? siapCetak : daftar
     if (sumber.length === 0) return
@@ -141,6 +171,15 @@ export function EksporRaporMassal({ asesmenAwal }: { asesmenAwal?: string }) {
               className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-2 text-xs font-bold disabled:opacity-50"
             >
               <Printer className="size-3.5" /> Cetak semua
+            </button>
+            <button
+              type="button"
+              onClick={handleArsip}
+              disabled={memuat || mengunduh || daftar.length === 0}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-300 px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
+            >
+              {mengunduh ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+              Arsip ZIP
             </button>
             <button
               type="button"

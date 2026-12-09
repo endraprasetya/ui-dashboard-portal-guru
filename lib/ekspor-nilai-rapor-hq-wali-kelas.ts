@@ -1,6 +1,12 @@
 import { PILIHAN_ASESMEN_RAPOR_HQ, normalAsesmen } from '@/lib/kepsek-rapor-hq'
 import { nomorAbsenResmiUntukBaris, siapkanDaftarSiswaModulAktif, type BarisSiswaMin } from '@/lib/siswa-kelas-aktif'
-import { periodeAjaranSekarang, TABEL_HEADER_RAPOR, formatAngkaRapor } from '@/lib/rapor-tahfidz-nilai'
+import {
+  formatNilaiTarget,
+  nilaiRaporTahfidz,
+  nilaiTargetDariHeaderBaris,
+  periodeAjaranSekarang,
+  TABEL_HEADER_RAPOR,
+} from '@/lib/rapor-tahfidz-nilai'
 import { supabase } from '@/lib/supabase'
 import { unitLogin, unitSama } from '@/lib/siswa'
 
@@ -57,33 +63,59 @@ export async function muatBarisEksporNilaiHqWaliKelas(opts: {
   }
 
   const ids = siswa.map((row) => String(row.id_siswa))
-  const petaNilai = new Map<string, number | null>()
+  type HeaderNilaiHq = {
+    nilai_akhir: number | null
+    nilai_target?: unknown
+    capaian_target?: unknown
+  }
+  const petaHeader = new Map<string, HeaderNilaiHq>()
   const ukuran = 80
   for (let i = 0; i < ids.length; i += ukuran) {
     const bagian = ids.slice(i, i + ukuran)
-    const { data, error } = await supabase
+    let kueri = supabase
       .from(TABEL_HEADER_RAPOR)
-      .select('id_siswa,nilai_akhir')
+      .select('id_siswa,nilai_akhir,nilai_target,capaian_target')
       .eq('tahun_ajaran', tahunAjaran)
       .eq('semester', semester)
       .eq('jenis_asesmen', kodeAsesmen)
       .in('id_siswa', bagian)
+    let { data, error } = await kueri
+    if (error && /nilai_target/i.test(error.message || '')) {
+      const ulang = await supabase
+        .from(TABEL_HEADER_RAPOR)
+        .select('id_siswa,nilai_akhir,capaian_target')
+        .eq('tahun_ajaran', tahunAjaran)
+        .eq('semester', semester)
+        .eq('jenis_asesmen', kodeAsesmen)
+        .in('id_siswa', bagian)
+      data = ulang.data
+      error = ulang.error
+    }
     if (error) {
       return { baris: [], tahunPelajaran, galat: 'Nilai rapor HQ belum dapat dimuat.' }
     }
     for (const row of data || []) {
-      petaNilai.set(String(row.id_siswa), row.nilai_akhir == null ? null : Number(row.nilai_akhir))
+      petaHeader.set(String(row.id_siswa), {
+        nilai_akhir: row.nilai_akhir == null ? null : Number(row.nilai_akhir),
+        nilai_target: 'nilai_target' in row ? row.nilai_target : undefined,
+        capaian_target: row.capaian_target,
+      })
     }
   }
 
   const baris: BarisEksporNilaiHq[] = siswa.map((row) => {
-    const nilai = petaNilai.get(String(row.id_siswa))
+    const header = petaHeader.get(String(row.id_siswa))
+    const rata =
+      header?.nilai_akhir != null && Number.isFinite(header.nilai_akhir) ? header.nilai_akhir : null
+    const target = nilaiTargetDariHeaderBaris(header)
+    const rapor = nilaiRaporTahfidz(rata, target)
+    const teksRapor = rapor != null ? formatNilaiTarget(rapor) : ''
     return {
       noAbsen: nomorAbsenResmiUntukBaris(row),
       nama: String(row.nama_siswa || '').trim(),
       asesmen: kodeAsesmen,
       tahunPelajaran,
-      nilaiHq: nilai != null && Number.isFinite(nilai) ? formatAngkaRapor(nilai) : '',
+      nilaiHq: teksRapor === '-' ? '' : teksRapor,
     }
   })
 

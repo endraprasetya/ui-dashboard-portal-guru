@@ -34,6 +34,7 @@ import {
 import { formatDateString } from '@/lib/qiroah'
 import { PanelStandarTargetTahfidz, ToggleTargetTahfidz } from '@/components/target-tahfidz-standar'
 import { EksporNilaiRaporHqWaliKelas } from '@/components/ekspor-nilai-rapor-hq-wali-kelas'
+import { EksporArsipRaporHq } from '@/components/ekspor-arsip-rapor-hq'
 import { PeringatanBatasAyatDialog } from '@/components/peringatan-batas-ayat-dialog'
 import { hitungSaranTargetTahfidz } from '@/lib/saran-target-rapor-tahfidz'
 import {
@@ -710,6 +711,7 @@ export function InputRaporTahfidz({
       ) : null}
 
       <EksporNilaiRaporHqWaliKelas currentUser={currentUser} />
+      <EksporArsipRaporHq currentUser={currentUser} />
 
       <section className="overflow-visible rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="grid gap-4 md:grid-cols-2">

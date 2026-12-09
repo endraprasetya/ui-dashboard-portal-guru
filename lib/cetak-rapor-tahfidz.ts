@@ -322,6 +322,24 @@ async function resolvePembimbingCetakRapor(opts: {
   return { pembimbing, labelPembimbing }
 }
 
+/** Kertas F4 portrait untuk cetak & ekspor PDF Rapor HQ. */
+export const UKURAN_KERTAS_RAPOR_HQ_MM = { lebar: 215, tinggi: 330 } as const
+
+/** Lebar kolom tabel nilai (mm), selaras dengan layout jsPDF & lembar HTML. */
+export const LEBAR_KOLOM_TABEL_RAPOR_HQ_MM = [11, 15, 54, 27, 21, 15, 15, 13, 14] as const
+
+export function persenLebarKolomTabelRaporHq() {
+  const total = LEBAR_KOLOM_TABEL_RAPOR_HQ_MM.reduce((a, b) => a + b, 0)
+  return LEBAR_KOLOM_TABEL_RAPOR_HQ_MM.map((w) => `${((100 * w) / total).toFixed(4)}%`)
+}
+
+export function gayaLebarKolomTabelRaporHqCss(pilihTabel = '.lembar-rapor .tabel-nilai') {
+  const total = LEBAR_KOLOM_TABEL_RAPOR_HQ_MM.reduce((a, b) => a + b, 0)
+  return LEBAR_KOLOM_TABEL_RAPOR_HQ_MM.map(
+    (w, i) => `${pilihTabel} col:nth-child(${i + 1}) { width: ${((100 * w) / total).toFixed(4)}%; }`,
+  ).join('\n  ')
+}
+
 /** Tanggal pengesahan seragam pada tanda tangan cetak Rapor HQ. Perbarui tiap periode asesmen. */
 export const TANGGAL_PENGESAHAN_RAPOR_HQ = '19 Desember 2026'
 
