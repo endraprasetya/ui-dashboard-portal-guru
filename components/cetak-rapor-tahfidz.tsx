@@ -8,7 +8,6 @@ import { niyDariNamaPembimbing } from '@/lib/niy-pembimbing'
 import {
   denganPenandatanganSesi,
   BATAS_SURAH_LAYOUT_PADAT,
-  BATAS_SURAH_WAJIB_SATU_HALAMAN,
   fetchCetakRaporTahfidz,
   penutupRaporHalamanBerikutnya,
   raporHqCetakDuaHalaman,
@@ -112,9 +111,10 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
     page-break-inside: avoid;
   }
   .blok-tanda-tangan { break-inside: avoid; page-break-inside: avoid; }
-  .jarak-surah-catatan { margin-top: 12mm !important; }
+  .jarak-surah-catatan { margin-top: 8mm !important; }
   .jarak-catatan-ttd { margin-top: 18mm !important; padding-top: 0; }
-  .lembar-rapor.lembar-rapor-sedikit-surah .jarak-surah-catatan { margin-top: 8mm !important; }
+  .lembar-rapor-satu-halaman .tabel-nilai th,
+  .lembar-rapor-satu-halaman .tabel-nilai td { line-height: 1.15; }
   .catatan-cetak { display: none; }
   .catatan-layar { display: block; width: 100%; line-height: 1.5; }
   .hanya-cetak-rapor { display: none !important; }
@@ -159,9 +159,17 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
       line-height: 1.5 !important;
       font-size: 12pt !important;
     }
-    .lembar-rapor.lembar-rapor-sedikit-surah {
-      padding: 11mm 16mm !important;
-      min-height: 0 !important;
+    .lembar-rapor-satu-halaman {
+      padding: 8mm 14mm !important;
+    }
+    .lembar-rapor-satu-halaman .blok-penutup-rapor,
+    .lembar-rapor-satu-halaman .blok-tanda-tangan,
+    .lembar-rapor-satu-halaman .tabel-nilai,
+    .lembar-rapor-satu-halaman .tabel-nilai tr {
+      break-before: auto !important;
+      page-break-before: auto !important;
+      break-inside: auto !important;
+      page-break-inside: auto !important;
     }
     .lembar-rapor.lembar-rapor-baris-25 .tabel-nilai th,
     .lembar-rapor.lembar-rapor-baris-25 .tabel-nilai td {
@@ -432,8 +440,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
   const tinggiBarisPt = tinggiBarisTabelSurahPt(surahCount, narasiPenutup)
   const pindahHalaman = penutupRaporHalamanBerikutnya(kelasKunci, surahCount, narasiPenutup)
   const duaHalaman = raporHqCetakDuaHalaman(kelasKunci, surahCount, narasiPenutup)
-  const barisTabelPadat = surahCount >= BATAS_SURAH_LAYOUT_PADAT
-  const sedikitSurah = surahCount < BATAS_SURAH_WAJIB_SATU_HALAMAN
+  const satuHalaman = surahCount <= BATAS_SURAH_LAYOUT_PADAT
   const namaPembimbing = normalisasiGelarNama(siswa.pembimbing)
   const namaKepsek = normalisasiGelarNama(data.kepsek.nama)
   const niyPembimbing = niyDariNamaPembimbing(namaPembimbing || siswa.pembimbing)
@@ -446,7 +453,7 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
 
   return (
     <article
-      className={`lembar-rapor${duaHalaman ? ' lembar-rapor-dua-halaman' : ''}${barisTabelPadat ? ' lembar-rapor-baris-25' : ''}${sedikitSurah ? ' lembar-rapor-sedikit-surah' : ''} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
+      className={`lembar-rapor${duaHalaman ? ' lembar-rapor-dua-halaman lembar-rapor-baris-25' : ''}${satuHalaman ? ' lembar-rapor-satu-halaman' : ''} mx-auto min-h-[330mm] max-w-[210mm] bg-white px-6 py-4 text-[12pt] leading-[1.5] shadow-xl print:min-h-0 print:max-w-none print:px-0 print:py-0 print:shadow-none`}
       style={{
         fontFamily: '"Times New Roman", Times, serif',
         ['--tinggi-baris-surah' as string]: `${tinggiBarisPt}pt`,

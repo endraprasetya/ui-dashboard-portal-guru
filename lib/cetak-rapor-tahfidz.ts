@@ -114,12 +114,8 @@ function angka(value: unknown) {
 }
 
 /**
- * Di bawah ambang ini rapor WAJIB satu halaman (tanpa page break penutup).
- */
-export const BATAS_SURAH_WAJIB_SATU_HALAMAN = 10
-
-/**
- * Mulai ambang ini (>=) rapor layout dua halaman: baris 25pt, penutup di halaman 2.
+ * Lebih dari ambang ini: rapor 2 halaman (baris 25pt, catatan + TTD di halaman 2).
+ * Jumlah surah <= ambang ini: WAJIB 1 halaman, tanpa page break sebelum catatan/TTD.
  */
 export const BATAS_SURAH_LAYOUT_PADAT = 20
 
@@ -143,14 +139,11 @@ export const JARAK_CATATAN_TTD_MM = 18
 /** Margin atas halaman 2 rapor dua halaman: 2,54 cm (1 in). */
 export const MARGIN_ATAS_HALAMAN_2_MM = 25.4
 
-/** Folio F4; dialog Print Chrome/Edge “Default” mengurangi area cetak ~10 mm atas+bawah. */
-const TINGGI_FOLIO_MM = 330
-const MARGIN_BROWSER_PRINT_DEFAULT_MM = 20
-
-function tinggiIsiSatuHalamanEfektifMm(kompak: boolean) {
-  const paddingVertikal = kompak ? 22 : 28
-  return TINGGI_FOLIO_MM - MARGIN_BROWSER_PRINT_DEFAULT_MM - paddingVertikal
-}
+/**
+ * Anggaran tinggi lembar F4 (330 mm) setelah margin dialog Print “Default” (~12,7 mm × 2)
+ * dan padding cetak lembar satu halaman.
+ */
+const ANGGARAN_SATU_HALAMAN_MM = 300
 
 export function tingkatKelasRaporHq(kelas?: string | null) {
   const sumber = String(kelas || '').trim()
@@ -188,16 +181,38 @@ function perkiraanTinggiPenutupRaporMm(narasi?: NarasiPenutupRaporHq) {
   return total
 }
 
-export function tinggiBarisTabelSurahPt(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
-  if (jumlahSurah >= BATAS_SURAH_LAYOUT_PADAT) return TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
-  if (jumlahSurah < BATAS_SURAH_WAJIB_SATU_HALAMAN) {
-    const batas = tinggiIsiSatuHalamanEfektifMm(true)
-    for (const pt of [20, 18, 17, 16]) {
-      if (perkiraanTinggiRaporMm(jumlahSurah, narasi, pt) <= batas) return pt
-    }
-    return 16
+/** Hanya jumlah surah di atas 20 yang pindah ke layout dua halaman. */
+export function raporSurahDuaHalaman(jumlahSurah: number) {
+  return jumlahSurah > BATAS_SURAH_LAYOUT_PADAT
+}
+
+function perkiraanCatatanMm(narasi?: NarasiPenutupRaporHq) {
+  let total = 0
+  for (const isi of [narasi?.capaianKompetensi, narasi?.capaianTarget, narasi?.motivasi]) {
+    const baris = Math.max(1, Math.ceil(String(isi || '-').trim().length / 70))
+    total += Math.max(11, 4 + baris * 6.35)
   }
-  return TINGGI_BARIS_TABEL_SURAH_SATU_HALAMAN_PT
+  return total
+}
+
+/** Perkiraan tinggi cetak lembar satu halaman (padding termasuk), untuk memilih tinggi baris. */
+export function perkiraanTinggiSatuHalamanMm(jumlahSurah: number, narasi?: NarasiPenutupRaporHq, tinggiBarisPt = 20) {
+  const tinggiBaris = (tinggiBarisPt / 72) * 25.4
+  const barisTabel = Math.max(jumlahSurah, 1) + 4
+  const header = 46
+  const jarakTabelCatatan = 8
+  const jarakCatatanTtd = JARAK_CATATAN_TTD_MM
+  const tandaTangan = 38
+  const padding = 20
+  return header + barisTabel * tinggiBaris + jarakTabelCatatan + perkiraanCatatanMm(narasi) + jarakCatatanTtd + tandaTangan + padding
+}
+
+export function tinggiBarisTabelSurahPt(jumlahSurah: number, narasi?: NarasiPenutupRaporHq) {
+  if (raporSurahDuaHalaman(jumlahSurah)) return TINGGI_BARIS_TABEL_SURAH_DUA_HALAMAN_PT
+  for (const pt of [20, 18, 16, 15]) {
+    if (perkiraanTinggiSatuHalamanMm(jumlahSurah, narasi, pt) <= ANGGARAN_SATU_HALAMAN_MM) return pt
+  }
+  return 15
 }
 
 export function perkiraanTinggiRaporMm(
@@ -212,21 +227,15 @@ export function perkiraanTinggiRaporMm(
 }
 
 /**
- * Penutup (catatan + TTD) di halaman 2:
- * - &lt;10 surah: tidak pernah
- * - ≥20 surah: selalu
- * - 10–19 surah: hanya jika perkiraan konten (baris adaptif) tidak muat satu lembar
+ * Catatan + tanda tangan pindah ke halaman 2 hanya jika jumlah surah lebih dari 20.
+ * 1–20 surah tidak pernah mendapat page break sebelum blok penutup.
  */
 export function penutupRaporHalamanBerikutnya(
   _kelas: string,
   jumlahSurah: number,
-  narasi?: NarasiPenutupRaporHq,
+  _narasi?: NarasiPenutupRaporHq,
 ) {
-  if (jumlahSurah < BATAS_SURAH_WAJIB_SATU_HALAMAN) return false
-  if (jumlahSurah >= BATAS_SURAH_LAYOUT_PADAT) return true
-  const barisPt = tinggiBarisTabelSurahPt(jumlahSurah, narasi)
-  const batas = tinggiIsiSatuHalamanEfektifMm(false)
-  return perkiraanTinggiRaporMm(jumlahSurah, narasi, barisPt) > batas
+  return raporSurahDuaHalaman(jumlahSurah)
 }
 
 /** Rapor HQ yang dicetak dua halaman (penutup di halaman 2); layout 1 halaman tidak pakai ini. */
