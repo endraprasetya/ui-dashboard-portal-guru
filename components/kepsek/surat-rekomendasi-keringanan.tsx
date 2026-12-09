@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom'
 import { Printer, X } from 'lucide-react'
 import { formatTanggalPanjang } from '@/lib/hari-kerja'
 import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
-import { formatWaktuKeringanan, rupiahKeringanan, teksPelunasanPengajuan, type PengajuanKeringanan } from '@/lib/pengajuan-keringanan'
+import { formatWaktuKeringanan, pengajuanPengambilanRaporAsas, rupiahKeringanan, teksPelunasanPengajuan, type PengajuanKeringanan } from '@/lib/pengajuan-keringanan'
+import { dataSuratPengambilanRapor, JUDUL_SURAT_PENGAMBILAN_RAPOR, KEPALA_SURAT_PENGAMBILAN_RAPOR } from '@/lib/surat-pengambilan-rapor'
 
 const KOP = '/surat/kop-surat.jpg'
 const STEMPEL = '/surat/stempel.png'
@@ -21,6 +22,8 @@ export function SuratRekomendasiKeringanan({
   onTutup: () => void
 }) {
   const [siap, setSiap] = useState(false)
+  const pengambilanRapor = pengajuanPengambilanRaporAsas(pengajuan)
+  const suratPengambilan = pengambilanRapor ? dataSuratPengambilanRapor(pengajuan) : null
   const tanggalSurat = formatTanggalPanjang(pengajuan.diputuskanPada ? new Date(pengajuan.diputuskanPada) : new Date())
   const tempat = pengajuan.unit && !/nogosari/i.test(pengajuan.unit) ? pengajuan.unit : 'Nogosari'
 
@@ -114,6 +117,70 @@ export function SuratRekomendasiKeringanan({
           <img src={KOP} alt="Kop surat SD Islam Terpadu Al Madinah" className="mx-auto block w-full max-w-[180mm]" />
         </header>
 
+        {suratPengambilan ? (
+          <>
+            <h1 className="mt-6 text-center text-[13pt] font-bold uppercase underline">{JUDUL_SURAT_PENGAMBILAN_RAPOR}</h1>
+            <p className="mt-5">{SALAM_BUKA}</p>
+            <p className="mt-3">Dengan hormat,</p>
+            <p className="mt-3 text-justify">
+              Menindaklanjuti permohonan rekomendasi pengambilan rapor yang diajukan oleh wali murid melalui Portal Wali Murid, setelah mempertimbangkan alasan dan komitmen penyelesaian administrasi yang disampaikan, Kepala Sekolah memberikan persetujuan khusus kepada:
+            </p>
+            <table className="meta my-3 ml-6 w-[calc(100%-1.5rem)] text-[12pt]">
+              <tbody>
+                <tr>
+                  <td className="w-[8.6rem]">Nama Siswa</td>
+                  <td className="w-3">:</td>
+                  <td>{suratPengambilan.namaSiswa}</td>
+                </tr>
+                <tr>
+                  <td>Kelas</td>
+                  <td>:</td>
+                  <td>{suratPengambilan.kelas}</td>
+                </tr>
+                <tr>
+                  <td>NIS</td>
+                  <td>:</td>
+                  <td>{suratPengambilan.nis}</td>
+                </tr>
+                <tr>
+                  <td>Nama Wali Murid</td>
+                  <td>:</td>
+                  <td>{suratPengambilan.namaWali}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>Dengan rincian administrasi sebagai berikut:</p>
+            <ol className="my-3 ml-8 list-decimal space-y-1 pl-1">
+              <li>{suratPengambilan.kalimatTunggakan}</li>
+              <li>Alasan belum melunasi: {suratPengambilan.alasan}</li>
+              <li>Cicilan yang telah dibayarkan setelah ASAS: {suratPengambilan.cicilan}</li>
+              <li>Target penyelesaian seluruh tunggakan: {suratPengambilan.target}</li>
+            </ol>
+            <p className="text-justify">
+              Berdasarkan permohonan tersebut, sekolah memberikan rekomendasi pengambilan rapor Semester 1 Tahun Pelajaran {suratPengambilan.tahunPelajaran} dengan ketentuan sebagai berikut:
+            </p>
+            <ol className="my-3 ml-6 list-decimal space-y-1 pl-4 text-justify">
+              <li>Wali murid berkomitmen untuk menyelesaikan seluruh sisa kewajiban administrasi sesuai target waktu yang telah disampaikan.</li>
+              <li>Pembayaran cicilan selanjutnya diharapkan dilakukan secara bertahap sesuai kemampuan dan komitmen wali murid.</li>
+              <li>Apabila sampai batas waktu yang telah ditentukan kewajiban administrasi belum diselesaikan, sekolah berhak melakukan evaluasi dan tindak lanjut sesuai ketentuan administrasi yang berlaku.</li>
+            </ol>
+            <p className="text-justify">
+              Demikian surat rekomendasi ini dibuat sebagai dasar pemberian izin pengambilan rapor. Atas perhatian, tanggung jawab, dan kerja sama Bapak/Ibu, kami mengucapkan jazaakumullahu khoiron.
+            </p>
+            <p className="mt-3">{SALAM_TUTUP}</p>
+            <div className="pengesahan-rekomendasi">
+              <p>Nogosari, {suratPengambilan.tanggalSurat}</p>
+              <p>Kepala Sekolah,</p>
+              <div className="ruang-ttd">
+                <img className="gambar-stempel" src={STEMPEL} alt="" />
+                <img className="gambar-ttd" src={TANDA_TANGAN} alt="Tanda tangan Kepala Sekolah" />
+              </div>
+              <p className="nama-kepsek font-bold underline">{KEPALA_SURAT_PENGAMBILAN_RAPOR.nama}</p>
+              <p className="niy-kepsek">NIY. {KEPALA_SURAT_PENGAMBILAN_RAPOR.niy}</p>
+            </div>
+          </>
+        ) : (
+          <>
         <table className="meta mt-6 w-full text-[12pt]">
           <tbody>
             <tr>
@@ -195,6 +262,8 @@ export function SuratRekomendasiKeringanan({
           <p className="nama-kepsek font-bold underline">{KEPALA_SEKOLAH.nama}</p>
           <p className="niy-kepsek">NIY. {KEPALA_SEKOLAH.niy}</p>
         </div>
+          </>
+        )}
       </article>
     </div>,
     document.body,
