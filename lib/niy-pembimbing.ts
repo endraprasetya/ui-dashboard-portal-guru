@@ -22,7 +22,7 @@ const DAFTAR_NIY_PEMBIMBING: ReadonlyArray<readonly [string, string]> = [
   ['Irvan Dwi Rahardjo, S.Ds.', '199004122019 08324'],
   ['Isrofi Muchammad, A.Md.', '198703272013 04194'],
   ['Kalis Wardoyo, S.Pd', '199811212025 07475'],
-  ['Muhamad Musthofa Imtikhan', '1995051820250488'],
+  ['Muhamad Musthofa Imtikhan', '1993051820250488'],
   ['Muhammad Arifin, S.Pd.', '198204022006 0741'],
   ['Muqorrobin, S.Pd.I', '197504092018 0313'],
   ['Musa Abdullah Muhammad', '200112312023 07440'],
