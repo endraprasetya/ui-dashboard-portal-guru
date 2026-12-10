@@ -12,6 +12,14 @@ import { bersihkanStylesheetKlon, persiapkanKlonUntukHtml2Canvas } from '@/lib/s
 
 const { lebar: F4_W, tinggi: F4_H } = UKURAN_KERTAS_RAPOR_HQ_MM
 
+/** Resolusi & JPEG: cukup tajam untuk teks/Arab F4, jauh lebih ringan dari PNG @ scale 2. */
+const SCALE_KANVAS_PDF_RAPOR_HQ = 1.75
+const KUALITAS_JPEG_PDF_RAPOR_HQ = 0.82
+
+function kanvasKeJpegDataUrl(canvas: HTMLCanvasElement) {
+  return canvas.toDataURL('image/jpeg', KUALITAS_JPEG_PDF_RAPOR_HQ)
+}
+
 const GAYA_EKSPOR_PDF = `
 ${GAYA_CETAK_RAPOR_TAHFIDZ}
 .kontainer-pdf-rapor-hq {
@@ -83,6 +91,14 @@ ${GAYA_CETAK_RAPOR_TAHFIDZ}
 .kontainer-pdf-rapor-hq .tabel-nilai .kotak-hijau {
   vertical-align: middle !important;
   line-height: 1.2 !important;
+  text-align: center !important;
+  direction: ltr !important;
+}
+.kontainer-pdf-rapor-hq .tabel-nilai td.nama-arab {
+  vertical-align: middle !important;
+  text-align: right !important;
+  direction: rtl !important;
+  line-height: 1.15 !important;
 }
 .kontainer-pdf-rapor-hq .penutup-halaman-baru { padding-top: 25.4mm !important; }
 .kontainer-pdf-rapor-hq .tabel-nilai { table-layout: fixed !important; width: 100% !important; }
@@ -143,9 +159,8 @@ export async function pdfRaporHqDariDom(data: DataCetakRaporTahfidz): Promise<Bl
     article.style.setProperty('margin-right', 'auto')
     article.style.setProperty('box-sizing', 'border-box')
 
-    const scale = 2
     const canvas = await html2canvas(article, {
-      scale,
+      scale: SCALE_KANVAS_PDF_RAPOR_HQ,
       backgroundColor: '#ffffff',
       useCORS: true,
       logging: false,
@@ -163,16 +178,16 @@ export async function pdfRaporHqDariDom(data: DataCetakRaporTahfidz): Promise<Bl
     })
 
     const { jsPDF } = await import('jspdf')
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [F4_W, F4_H] })
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [F4_W, F4_H], compress: true })
     const imgW = F4_W
     const imgH = (canvas.height / canvas.width) * imgW
-    const imgData = canvas.toDataURL('image/png')
+    const imgData = kanvasKeJpegDataUrl(canvas)
 
     let offset = 0
     let halaman = 0
     while (offset < imgH - 0.2) {
       if (halaman > 0) pdf.addPage([F4_W, F4_H], 'portrait')
-      pdf.addImage(imgData, 'PNG', 0, -offset, imgW, imgH)
+      pdf.addImage(imgData, 'JPEG', 0, -offset, imgW, imgH, undefined, 'MEDIUM')
       offset += F4_H
       halaman++
     }

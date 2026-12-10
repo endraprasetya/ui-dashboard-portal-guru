@@ -87,9 +87,16 @@ function rupiahDariAngka(nilai: number) {
 
 function pecahAlasanLama(teks: string) {
   const bersih = teks.replace(/^\[[^\]]+\]\s*/, '').trim()
-  const cocok = bersih.match(/^Rp\s*(\d{1,3}(?:\.\d{3})*|\d+)\.*\s*(.*)$/i)
+  const cocok = bersih.match(/^Rp\s*([\d.]+)\.*\s*(.*)$/i)
   if (!cocok) return { nominal: '', alasan: bersih }
   return { nominal: rupiahDariTeks(cocok[1]), alasan: cocok[2].trim() }
+}
+
+/** Hanya teks alasan (tanpa prefix jenis pengajuan / nominal Rp). */
+export function alasanMurniBelumMelunasi(teks: string) {
+  const mentah = String(teks || '').trim()
+  if (!mentah) return ''
+  return pecahAlasanLama(mentah).alasan.trim()
 }
 
 function rupiahDariTeks(teks: string) {
@@ -111,10 +118,11 @@ function cicilanSurat(item: SumberSurat) {
 }
 
 function alasanSurat(item: SumberSurat) {
-  const khusus = item.alasanBelumLunas.trim()
-  if (khusus) return khusus
-  const lama = pecahAlasanLama(item.alasanPengajuan).alasan
-  return lama || '—'
+  const dariKhusus = alasanMurniBelumMelunasi(item.alasanBelumLunas)
+  if (dariKhusus) return dariKhusus
+  const dariPengajuan = alasanMurniBelumMelunasi(item.alasanPengajuan)
+  if (dariPengajuan) return dariPengajuan
+  return '—'
 }
 
 function targetSurat(item: SumberSurat) {

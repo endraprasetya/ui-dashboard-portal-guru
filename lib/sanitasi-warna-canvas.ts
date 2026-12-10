@@ -118,15 +118,15 @@ export function persiapkanKlonUntukHtml2Canvas(
  * html2canvas menggambar baseline terlalu rendah di dalam sel.
  * Geser isi pada klon saja (bukan pratinjau layar) supaya glyf jatuh di tengah sel.
  */
-function bungkusIsiSelUntukKanvas(sel: HTMLElement, catatan: boolean) {
+function bungkusIsiSelUntukKanvas(sel: HTMLElement, catatan: boolean, arab = false) {
   if (sel.querySelector(':scope > .isi-sel-rapor')) return
   const bungkus = sel.ownerDocument.createElement('span')
   bungkus.className = 'isi-sel-rapor'
   bungkus.style.position = 'relative'
-  bungkus.style.top = '-0.44em'
+  bungkus.style.top = arab ? '-0.52em' : '-0.44em'
   bungkus.style.display = 'inline-block'
   bungkus.style.maxWidth = '100%'
-  bungkus.style.lineHeight = catatan ? '1.25' : '1.2'
+  bungkus.style.lineHeight = arab ? '1.15' : catatan ? '1.25' : '1.2'
   bungkus.style.verticalAlign = 'middle'
   if (catatan) {
     bungkus.style.whiteSpace = 'pre-wrap'
@@ -150,6 +150,19 @@ export function ratakanVertikalSelTabel(akar: ParentNode) {
     node.style.setProperty('padding-top', catatan ? '5px' : '4px')
     node.style.setProperty('padding-bottom', catatan ? '5px' : '4px')
     node.style.setProperty('box-sizing', 'border-box')
-    bungkusIsiSelUntukKanvas(node, catatan)
+    const arab = node.classList.contains('nama-arab')
+    if (arab) {
+      node.style.setProperty('text-align', 'right')
+      node.style.setProperty('direction', 'rtl')
+    }
+    const ringkasan =
+      node.classList.contains('kotak-merah') ||
+      node.classList.contains('kotak-hijau') ||
+      node.classList.contains('banner-biru')
+    if (ringkasan) {
+      node.style.setProperty('text-align', 'center')
+      node.style.setProperty('direction', 'ltr')
+    }
+    bungkusIsiSelUntukKanvas(node, catatan, arab)
   })
 }

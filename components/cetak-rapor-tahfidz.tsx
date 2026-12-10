@@ -85,7 +85,9 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
   .lembar-rapor .tabel-nilai tbody td:nth-child(7),
   .lembar-rapor .tabel-nilai tbody td:nth-child(8),
   .lembar-rapor .tabel-nilai tbody td:nth-child(9) { text-align: center; }
-  .lembar-rapor .tabel-nilai tbody td:nth-child(4) { text-align: right; direction: rtl; }
+  .lembar-rapor .tabel-nilai tbody td.nama-arab { text-align: right; direction: rtl; vertical-align: middle; line-height: 1.2; }
+  .lembar-rapor .tabel-nilai tbody td.kotak-merah,
+  .lembar-rapor .tabel-nilai tbody td.kotak-hijau { text-align: center !important; direction: ltr !important; }
   .lembar-rapor .tabel-nilai tbody tr:last-child td:first-child { text-align: center; font-size: 11pt; }
   .lembar-rapor .tabel-nilai th,
   .lembar-rapor .tabel-nilai td {

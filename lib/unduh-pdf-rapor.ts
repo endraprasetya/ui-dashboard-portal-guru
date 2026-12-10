@@ -304,7 +304,11 @@ export async function unduhArsipPdfRapor(
     terpakai.add(nama)
     zip.file(nama, await blob.arrayBuffer())
   }
-  const arsip = await zip.generateAsync({ type: 'blob' })
+  const arsip = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  })
   unduhBlob(arsip, namaZip.endsWith('.zip') ? namaZip : `${namaZip}.zip`)
 }
 
