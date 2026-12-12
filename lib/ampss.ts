@@ -24,6 +24,14 @@ import type { DetailTunggakan, PosUang, RekapKeuangan, RekapKelas, RincianTagiha
 import { overlayDaftarTunggakan, overlayDetailTunggakan, overlayRekapKeuangan, terapkanPembayaranKeDetail } from './kasir-tagihan'
 import { muatPembayaranKasTerverifikasi } from './kasir'
 import { BATAS_BULAN_SYARAT_ASAS, evaluasiSyaratAsas, LABEL_BATAS_SYARAT_ASAS, type RekapSyaratAsas } from './syarat-asas'
+import {
+  BATAS_BULAN_SPP_PENGAMBILAN_RAPOR,
+  evaluasiSyaratPengambilanRaporAsas,
+  JUDUL_PERIODE_PENGAMBILAN_RAPOR,
+  LABEL_BATAS_KATERING_PENGAMBILAN_RAPOR,
+  LABEL_BATAS_SPP_PENGAMBILAN_RAPOR,
+  type RekapPengambilanRaporAsas,
+} from './syarat-pengambilan-rapor-asas'
 import { kanonNamaUnit } from './siswa'
 import { muatKunciYatim, nisTermasukYatim } from './yatim'
 
@@ -561,6 +569,55 @@ export async function muatRekapSyaratAsas(segar = false, unit?: string): Promise
     diambilPada: rekap.diambilPada,
     batasBulan: BATAS_BULAN_SYARAT_ASAS,
     labelBatas: LABEL_BATAS_SYARAT_ASAS,
+    siswa,
+  }
+}
+
+/** Rekap syarat pengambilan rapor ASAS (Semester Ganjil TA 2026/2027). */
+export async function muatRekapPengambilanRaporAsas(segar = false, unit?: string): Promise<RekapPengambilanRaporAsas> {
+  const rekap = await muatRekapKeuangan(segar, unit)
+  const sekolah = sekolahDariUnit(unit)
+  const peta = sekolah ? simpanan.get(sekolah.id)?.rincian || new Map<string, RincianTagihan[]>() : new Map<string, RincianTagihan[]>()
+  const daftar = await muatPembayaranKasTerverifikasi(unit).catch(() => [])
+  const kunci = await muatKunciYatim(unit).catch(() => new Set<string>())
+
+  const siswa = rekap.siswa
+    .filter((baris) => baris.aktif)
+    .map((baris) => {
+      if (baris.yatim || nisTermasukYatim(kunci, baris.nis)) {
+        return evaluasiSyaratPengambilanRaporAsas(baris, [])
+      }
+      const sumber = (peta.get(baris.nis) || []).map((item) => ({ ...item }))
+      const rincian =
+        daftar.length === 0
+          ? sumber
+          : terapkanPembayaranKeDetail(
+              {
+                nis: baris.nis,
+                nama: baris.nama,
+                kelas: baris.kelas,
+                tunggakan: baris.tunggakan,
+                status: baris.status,
+                rincian: sumber,
+              },
+              daftar,
+            ).rincian
+      return evaluasiSyaratPengambilanRaporAsas(baris, rincian)
+    })
+    .sort(
+      (a, b) =>
+        a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.nama.localeCompare(b.nama, 'id'),
+    )
+
+  return {
+    sekolah: rekap.sekolah,
+    tapel: rekap.tapel,
+    diambilPada: rekap.diambilPada,
+    batasBulan: BATAS_BULAN_SPP_PENGAMBILAN_RAPOR,
+    labelBatas: LABEL_BATAS_SPP_PENGAMBILAN_RAPOR,
+    labelBatasSpp: LABEL_BATAS_SPP_PENGAMBILAN_RAPOR,
+    labelBatasKatering: LABEL_BATAS_KATERING_PENGAMBILAN_RAPOR,
+    periodeSyarat: JUDUL_PERIODE_PENGAMBILAN_RAPOR,
     siswa,
   }
 }

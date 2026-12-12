@@ -44,6 +44,28 @@ function adaFrasa(nama: string, pola: RegExp) {
   return pola.test(nama)
 }
 
+export function dalamBatasBulanSyarat(
+  kunciBatas: string,
+  item: Pick<RincianTagihan, 'tapel' | 'kode' | 'item'>,
+) {
+  const periode = periodeBulanTagihan(item.tapel, item.kode, item.item)
+  if (!periode) return true
+  return periode.kunci <= kunciBatas
+}
+
+export function labelBulanUrutTagihan(daftar: Pick<RincianTagihan, 'tapel' | 'kode' | 'item'>[]) {
+  const peta = new Map<string, string>()
+  for (const item of daftar) {
+    const periode = periodeBulanTagihan(item.tapel, item.kode, item.item)
+    const kunci = periode?.kunci || item.item
+    const label = periode?.label || item.item
+    if (!peta.has(kunci)) peta.set(kunci, label)
+  }
+  return [...peta.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, label]) => label)
+}
+
 /** Buku dan TKA dikecualikan dari evaluasi syarat ASAS, bukan dari rincian tagihan umum. */
 export function dikecualikanSyaratAsas(kode: string, item: string): boolean {
   const k = String(kode || '').trim().toUpperCase()
@@ -82,21 +104,21 @@ export function nomorJenjangKelas(kelas: string): number | null {
   return null
 }
 
-function adalahSyahriah(kode: string, item: string) {
+export function adalahSyahriahTagihan(kode: string, item: string) {
   const k = kode.toUpperCase()
   const n = teks(item)
   if (k.startsWith('SYA')) return true
   return adaFrasa(n, /\b(syahriah|syahriyah|spp)\b/)
 }
 
-function adalahCatering(kode: string, item: string) {
+export function adalahCateringTagihan(kode: string, item: string) {
   const k = kode.toUpperCase()
   const n = teks(item)
   if (k.startsWith('KTR')) return true
   return adaFrasa(n, /\b(katering|catering)\b/)
 }
 
-function adalahAsasI(kode: string, item: string) {
+export function adalahAsasITagihan(kode: string, item: string) {
   const k = kode.toUpperCase()
   const n = teks(item)
   if (k === 'EVT002') return true
@@ -109,7 +131,7 @@ function adalahAsasI(kode: string, item: string) {
   return false
 }
 
-function adalahEkskul(kode: string, item: string) {
+export function adalahEkskulTagihan(kode: string, item: string) {
   const k = kode.toUpperCase()
   const n = teks(item)
   if (k.startsWith('EVT')) return false
@@ -117,7 +139,7 @@ function adalahEkskul(kode: string, item: string) {
   return adaFrasa(n, /\b(ekskul|ekstrakurikuler|ekstra kurikuler)\b/)
 }
 
-function adalahPsb(kode: string, item: string) {
+export function adalahPsbTagihan(kode: string, item: string) {
   const k = kode.toUpperCase()
   const n = teks(item)
   if (k.startsWith('PSB')) return true
@@ -125,22 +147,11 @@ function adalahPsb(kode: string, item: string) {
 }
 
 function dalamBatasNovember2026(item: Pick<RincianTagihan, 'tapel' | 'kode' | 'item'>) {
-  const periode = periodeBulanTagihan(item.tapel, item.kode, item.item)
-  if (!periode) return true
-  return periode.kunci <= BATAS_BULAN_SYARAT_ASAS
+  return dalamBatasBulanSyarat(BATAS_BULAN_SYARAT_ASAS, item)
 }
 
 function labelBulanUrut(daftar: Pick<RincianTagihan, 'tapel' | 'kode' | 'item'>[]) {
-  const peta = new Map<string, string>()
-  for (const item of daftar) {
-    const periode = periodeBulanTagihan(item.tapel, item.kode, item.item)
-    const kunci = periode?.kunci || item.item
-    const label = periode?.label || item.item
-    if (!peta.has(kunci)) peta.set(kunci, label)
-  }
-  return [...peta.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([, label]) => label)
+  return labelBulanUrutTagihan(daftar)
 }
 
 function gabungKeterangan(itemBelum: string[]) {
@@ -158,27 +169,27 @@ export function evaluasiSyaratAsas(
   const relevan = rincian.filter((item) => item.jumlah > 0 && !dikecualikanSyaratAsas(item.kode, item.item))
   const itemBelum: string[] = []
 
-  const syahriah = relevan.filter((item) => adalahSyahriah(item.kode, item.item) && dalamBatasNovember2026(item))
+  const syahriah = relevan.filter((item) => adalahSyahriahTagihan(item.kode, item.item) && dalamBatasNovember2026(item))
   if (syahriah.length > 0) {
     itemBelum.push(`SPP/Syahriah s.d. ${LABEL_BATAS_SYARAT_ASAS} (${labelBulanUrut(syahriah).join(', ')})`)
   }
 
-  const asasI = relevan.filter((item) => adalahAsasI(item.kode, item.item))
+  const asasI = relevan.filter((item) => adalahAsasITagihan(item.kode, item.item))
   if (asasI.length > 0) {
     itemBelum.push('Biaya ASAS I')
   }
 
-  const catering = relevan.filter((item) => adalahCatering(item.kode, item.item) && dalamBatasNovember2026(item))
+  const catering = relevan.filter((item) => adalahCateringTagihan(item.kode, item.item) && dalamBatasNovember2026(item))
   if (catering.length > 0) {
     itemBelum.push(`Catering s.d. ${LABEL_BATAS_SYARAT_ASAS} (${labelBulanUrut(catering).join(', ')})`)
   }
 
-  const ekskul = relevan.filter((item) => adalahEkskul(item.kode, item.item))
+  const ekskul = relevan.filter((item) => adalahEkskulTagihan(item.kode, item.item))
   if (ekskul.length > 0) {
     itemBelum.push('Ekstrakurikuler')
   }
 
-  const psb = relevan.filter((item) => adalahPsb(item.kode, item.item))
+  const psb = relevan.filter((item) => adalahPsbTagihan(item.kode, item.item))
   const jenjang = nomorJenjangKelas(siswa.kelas)
   const kelas1 = jenjang === 1
   if (psb.length > 0) {
@@ -186,7 +197,7 @@ export function evaluasiSyaratAsas(
     if (kelas1) {
       const jenis = jenisRombelAsas(siswa.kelas)
       const batas = jenis === 'Putri' ? BATAS_TUNGGAKAN_PSB_KELAS_1_PUTRI : BATAS_TUNGGAKAN_PSB_KELAS_1_PUTRA
-      if (sisa >= batas) itemBelum.push(TEKS_SYARAT_PSB_KELAS_1)
+      if (sisa > batas) itemBelum.push(TEKS_SYARAT_PSB_KELAS_1)
     } else if (sisa > 0) {
       itemBelum.push('PSB belum lunas')
     }

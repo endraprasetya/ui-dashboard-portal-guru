@@ -6,12 +6,18 @@ import { siswaLunasPadaFilter } from '@/lib/keuangan-filter-tanggal'
 import { ModalKerangka } from '@/components/kepsek/modal-kerangka'
 import { KartuRekapanTagihan } from '@/components/kepsek/rekapan-tagihan'
 import { SuratTunggakan } from '@/components/kepsek/surat-tunggakan'
-import { BarisAksiSyaratAsas, PratinjauCetakSyaratAsas, type JenisCetakSyaratAsas } from '@/components/kepsek/cetak-syarat-asas'
+import {
+  PanelAksiCetakSyaratKeuangan,
+  PratinjauCetakPengambilanRaporAsas,
+  PratinjauCetakSyaratAsas,
+  type JenisCetakSyaratAsas,
+} from '@/components/kepsek/cetak-syarat-asas'
 import { labelTapel } from '@/lib/ampss-urai'
 import { headerSesiPortal } from '@/lib/sesi-portal'
 import { TombolFilterUnitKeuangan } from '@/components/tombol-filter-unit-keuangan'
 import { LencanaYatim } from '@/components/lencana-yatim'
 import type { DetailTunggakan, RekapKeuangan, SiswaTunggakan, StatusBayar } from '@/lib/keuangan-tipe'
+import type { RekapPengambilanRaporAsas } from '@/lib/syarat-pengambilan-rapor-asas'
 import type { RekapSyaratAsas } from '@/lib/syarat-asas'
 
 const UKURAN_HALAMAN = 20
@@ -55,8 +61,13 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
   const [syaratAsasMuat, setSyaratAsasMuat] = useState(false)
   const [syaratAsasGalat, setSyaratAsasGalat] = useState('')
   const [pratinjauAsas, setPratinjauAsas] = useState<JenisCetakSyaratAsas | null>(null)
+  const [syaratPengambilan, setSyaratPengambilan] = useState<RekapPengambilanRaporAsas | null>(null)
+  const [syaratPengambilanMuat, setSyaratPengambilanMuat] = useState(false)
+  const [syaratPengambilanGalat, setSyaratPengambilanGalat] = useState('')
+  const [pratinjauPengambilan, setPratinjauPengambilan] = useState<JenisCetakSyaratAsas | null>(null)
   const permintaanDetail = useRef(0)
   const permintaanSyaratAsas = useRef(0)
+  const permintaanSyaratPengambilan = useRef(0)
   const [unitPilih, setUnitPilih] = useState(bolehPilihUnit ? 'Semua Unit' : unit)
   const [filterTanggal, setFilterTanggal] = useState('')
   const unitAktif = bolehPilihUnit ? unitPilih : unit
@@ -65,7 +76,10 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
   const muat = (segar = false) => {
     setMemuat(true)
     setGalat('')
-    if (segar) setSyaratAsas(null)
+    if (segar) {
+      setSyaratAsas(null)
+      setSyaratPengambilan(null)
+    }
     const params = new URLSearchParams({ unit: unitAktif })
     if (segar) params.set('segar', '1')
     if (/^\d{4}-\d{2}-\d{2}$/.test(filterTanggal)) params.set('tanggal', filterTanggal)
@@ -81,7 +95,9 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
 
   useEffect(() => {
     setSyaratAsas(null)
+    setSyaratPengambilan(null)
     setPratinjauAsas(null)
+    setPratinjauPengambilan(null)
     setKelasCetakAsas('semua')
     muat(false)
     // unitAktif & filter tanggal menentukan data AMPSS + kas
@@ -160,6 +176,43 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
       .catch(() => undefined)
   }
 
+  const muatSyaratPengambilan = (segar = false) => {
+    const tiket = ++permintaanSyaratPengambilan.current
+    setSyaratPengambilanMuat(true)
+    setSyaratPengambilanGalat('')
+    const params = new URLSearchParams({ unit: unitAktif })
+    if (segar) params.set('segar', '1')
+    return fetch(`/api/kepsek/keuangan/syarat-pengambilan-rapor-asas?${params}`, {
+      headers: headerSesiPortal(),
+      cache: 'no-store',
+    })
+      .then(async (respon) => {
+        const json = await respon.json()
+        if (!respon.ok) throw new Error(json.pesan || 'Rekap pengambilan rapor belum dapat dimuat.')
+        if (permintaanSyaratPengambilan.current === tiket) setSyaratPengambilan(json as RekapPengambilanRaporAsas)
+        return json as RekapPengambilanRaporAsas
+      })
+      .catch((error: Error) => {
+        if (permintaanSyaratPengambilan.current === tiket) {
+          setSyaratPengambilanGalat(error.message || 'Rekap pengambilan rapor belum dapat dimuat.')
+        }
+        throw error
+      })
+      .finally(() => {
+        if (permintaanSyaratPengambilan.current === tiket) setSyaratPengambilanMuat(false)
+      })
+  }
+
+  const bukaCetakPengambilan = (jenis: JenisCetakSyaratAsas) => {
+    if (syaratPengambilan) {
+      setPratinjauPengambilan(jenis)
+      return
+    }
+    muatSyaratPengambilan(false)
+      .then(() => setPratinjauPengambilan(jenis))
+      .catch(() => undefined)
+  }
+
   const gantiUnit = (berikutnya: string) => {
     setUnitPilih(berikutnya)
     setCari('')
@@ -168,6 +221,7 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
     setPanel(null)
     setDetail(null)
     setSyaratAsas(null)
+    setSyaratPengambilan(null)
   }
 
   const bukaDetail = (nis: string, unitBaris?: string) => {
@@ -259,13 +313,16 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
       {memuat && !data && <p className="text-sm text-slate-500">Mengambil tagihan dan penerimaan dari AMPSS...</p>}
 
       {data && !semuaUnit && (
-        <BarisAksiSyaratAsas
+        <PanelAksiCetakSyaratKeuangan
           kelas={kelasCetakAsas}
           kelasPilihan={kelasPilihan}
           onKelas={setKelasCetakAsas}
-          onCetak={bukaCetakAsas}
-          memuat={syaratAsasMuat}
-          galat={syaratAsasGalat}
+          onCetakPengambilan={bukaCetakPengambilan}
+          memuatPengambilan={syaratPengambilanMuat}
+          galatPengambilan={syaratPengambilanGalat}
+          onCetakUjian={bukaCetakAsas}
+          memuatUjian={syaratAsasMuat}
+          galatUjian={syaratAsasGalat}
         />
       )}
 
@@ -420,14 +477,17 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
               labelYatim={panel === 'lunas' ? 'Anak Yatim' : undefined}
               aksiSyaratAsas={
                 semuaUnit ? null : (
-                <BarisAksiSyaratAsas
-                  kelas={kelasCetakAsas}
-                  kelasPilihan={kelasPilihan}
-                  onKelas={setKelasCetakAsas}
-                  onCetak={bukaCetakAsas}
-                  memuat={syaratAsasMuat}
-                  galat={syaratAsasGalat}
-                />
+                  <PanelAksiCetakSyaratKeuangan
+                    kelas={kelasCetakAsas}
+                    kelasPilihan={kelasPilihan}
+                    onKelas={setKelasCetakAsas}
+                    onCetakPengambilan={bukaCetakPengambilan}
+                    memuatPengambilan={syaratPengambilanMuat}
+                    galatPengambilan={syaratPengambilanGalat}
+                    onCetakUjian={bukaCetakAsas}
+                    memuatUjian={syaratAsasMuat}
+                    galatUjian={syaratAsasGalat}
+                  />
                 )
               }
             />
@@ -510,6 +570,15 @@ export function ModulKeuangan({ unit, bolehPilihUnit = false }: { unit: string; 
         kelas={kelasCetakAsas}
         unit={semuaUnit ? '' : unitAktif}
         onTutup={() => setPratinjauAsas(null)}
+      />
+    )}
+    {pratinjauPengambilan && syaratPengambilan && (
+      <PratinjauCetakPengambilanRaporAsas
+        data={syaratPengambilan}
+        jenis={pratinjauPengambilan}
+        kelas={kelasCetakAsas}
+        unit={semuaUnit ? '' : unitAktif}
+        onTutup={() => setPratinjauPengambilan(null)}
       />
     )}
     </>
