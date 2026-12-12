@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, BookOpen, ClipboardList, Printer, Table2 } from 'lucide-react'
 import { PortalGuruNav } from '@/components/portal-guru-nav'
+import { KelolaMasterTpKurmer } from '@/components/kelola-master-tp-kurmer'
 import { RaporKurmerCetakPanel } from '@/components/rapor-kurmer-cetak'
 import { RaporKurmerDaftar } from '@/components/rapor-kurmer-daftar'
 import { RaporKurmerLedger } from '@/components/rapor-kurmer-ledger'
@@ -33,6 +34,13 @@ import {
   type ModeLegerKurmer,
   type SiswaKurmer,
 } from '@/lib/rapor-kurmer'
+import {
+  fetchMasterTpKurmer,
+  gabungMasterTp,
+  masterTpKosong,
+  simpanMasterTpKurmer,
+  type MasterTpBaris,
+} from '@/lib/master-tp-kurmer'
 import { kkmMapelKurmer, mapelAktifKelas, mapelKurmer } from '@/lib/kkm-kurmer'
 import { teacherName } from '@/lib/jurnal'
 
@@ -139,6 +147,11 @@ export function RaporKurmer({
   const [menyimpanCatatan, setMenyimpanCatatan] = useState(false)
   const [statusCatatan, setStatusCatatan] = useState('')
   const [modeLeger, setModeLeger] = useState<ModeLegerKurmer>('ASTS')
+  const [masterTp, setMasterTp] = useState<MasterTpBaris[]>(masterTpKosong(JUMLAH_TP_BAWAAN))
+  const [menyimpanMasterTp, setMenyimpanMasterTp] = useState(false)
+  const [statusMasterTp, setStatusMasterTp] = useState('')
+  const [galatMasterTp, setGalatMasterTp] = useState(false)
+  const [fokusUrutanTp, setFokusUrutanTp] = useState(0)
 
   useEffect(() => {
     setTab(tabAwal)
@@ -214,6 +227,25 @@ export function RaporKurmer({
       if (batal) return
       setJumlahTp(setelan.jumlah)
       if (setelan.error) console.error(setelan.error)
+    })
+    return () => {
+      batal = true
+    }
+  }, [filter.kelas, filter.kodeMapel, filter.tahunAjaran, filter.semester])
+
+  useEffect(() => {
+    if (!filter.kelas || !filter.kodeMapel) return
+    let batal = false
+    Promise.all([fetchSetelanTpKurmer(filter), fetchMasterTpKurmer(filter)]).then(([setelan, hasil]) => {
+      if (batal) return
+      setMasterTp(gabungMasterTp(setelan.jumlah, hasil.baris))
+      if (hasil.error) {
+        setGalatMasterTp(true)
+        setStatusMasterTp(hasil.error)
+      } else {
+        setGalatMasterTp(false)
+        setStatusMasterTp('')
+      }
     })
     return () => {
       batal = true
@@ -319,6 +351,7 @@ export function RaporKurmer({
   const ubahJumlahTp = async (n: number) => {
     const jumlah = clampJumlahTp(n)
     setJumlahTp(jumlah)
+    setMasterTp((current) => gabungMasterTp(jumlah, current))
     setNilaiKelas((current) =>
       current.map((row) =>
         row.kode_mapel === filter.kodeMapel ? normalisasiBarisNilai(row, jumlah) : row,
@@ -328,6 +361,21 @@ export function RaporKurmer({
       const hasil = await simpanSetelanTpKurmer(filter, jumlah)
       if (!hasil.ok) console.error(hasil.error)
     }
+  }
+
+  const simpanMasterTpHandler = async () => {
+    setMenyimpanMasterTp(true)
+    const hasil = await simpanMasterTpKurmer(filter, masterTp, jumlahTp, guru, currentUser)
+    if (!hasil.ok) {
+      setGalatMasterTp(true)
+      setStatusMasterTp(hasil.error)
+    } else {
+      setGalatMasterTp(false)
+      setStatusMasterTp(`Master TP ${filter.kodeMapel} kelas ${filter.kelas} tersimpan.`)
+      const segar = await fetchMasterTpKurmer(filter)
+      setMasterTp(gabungMasterTp(jumlahTp, segar.baris))
+    }
+    setMenyimpanMasterTp(false)
   }
 
   const simpan = async () => {
@@ -508,22 +556,39 @@ export function RaporKurmer({
       </nav>
 
       {tab === 'nilai' ? (
-        <RaporKurmerDaftar
-          siswa={siswa}
-          baris={barisNilai}
-          filter={filter}
-          jumlahTp={jumlahTp}
-          memuat={memuat}
-          menyimpan={menyimpan}
-          status={status}
-          galat={galat}
-          onJumlahTp={ubahJumlahTp}
-          onUbah={ubahBaris}
-          onSimpan={simpan}
-          kkm={kkmDipilih}
-          hanyaBaca={paiOtomatis}
-          sumberPai={mapelDiniyyah.length}
-        />
+        <div className="space-y-4">
+          {!paiOtomatis ? (
+            <KelolaMasterTpKurmer
+              filter={filter}
+              jumlahTp={jumlahTp}
+              baris={masterTp}
+              onBaris={setMasterTp}
+              onSimpan={simpanMasterTpHandler}
+              menyimpan={menyimpanMasterTp}
+              status={statusMasterTp}
+              galat={galatMasterTp}
+              fokusUrutanTp={fokusUrutanTp}
+            />
+          ) : null}
+          <RaporKurmerDaftar
+            siswa={siswa}
+            baris={barisNilai}
+            filter={filter}
+            jumlahTp={jumlahTp}
+            memuat={memuat}
+            menyimpan={menyimpan}
+            status={status}
+            galat={galat}
+            onJumlahTp={ubahJumlahTp}
+            onUbah={ubahBaris}
+            onSimpan={simpan}
+            kkm={kkmDipilih}
+            hanyaBaca={paiOtomatis}
+            sumberPai={mapelDiniyyah.length}
+            masterTp={paiOtomatis ? [] : masterTp}
+            onFokusUrutanTp={setFokusUrutanTp}
+          />
+        </div>
       ) : null}
 
       {tab === 'ledger' ? (

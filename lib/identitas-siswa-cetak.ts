@@ -437,46 +437,63 @@ async function daftarSiswaKelasUnitCached(kelas: string, unit: string) {
   return daftar
 }
 
-/** No. Absen rapor HQ: urutan 1..N per kelas & unit (sort absen kecil/abjad), bukan ID global. */
+function nisAbsenDariInput(input: { idSiswa?: string; nis?: string; baris?: Record<string, unknown> | null }) {
+  const dariParam = teks(input.nis)
+  if (dariParam) return dariParam
+  const dariBaris = teks(input.baris?.nis)
+  if (dariBaris) return dariBaris
+  const id = teks(input.idSiswa)
+  if (id && /^\d{1,6}$/.test(id)) return id
+  return ''
+}
+
+/** No. Absen rapor HQ: urutan resmi kelas, kolom eksplisit, lalu urutan roster aktif (1..N). */
 export async function resolveNoAbsenSiswaCetak(input: {
   idSiswa?: string
   kelas?: string
   unit?: string
   baris?: Record<string, unknown> | null
+  nis?: string
 }) {
   const id = teks(input.idSiswa)
   const kelas = teks(input.kelas)
   const namaBaris = teks(input.baris?.nama_siswa)
-  const nisBaris = teks(input.baris?.nis) || id
-  const pakaiResmi = kelasPakaiUrutanAbsenResmi(kelas)
+  const nisBaris = nisAbsenDariInput(input)
 
-  if (pakaiResmi && namaBaris) {
-    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas, nisBaris)
-    if (dariResmi) return dariResmi
+  const cobaResmi = (nama: string, nis?: string) => {
+    if (!nama && !nis) return ''
+    return nomorAbsenResmiUntukNama(nama, kelas, nis || nisBaris)
   }
+
+  const resmiAwal = cobaResmi(namaBaris, nisBaris)
+  if (resmiAwal) return resmiAwal
+
+  const dariKolom = noAbsenDariBarisSiswa(input.baris)
+  if (dariKolom) return dariKolom
 
   if (id && kelas) {
     const daftar = await daftarSiswaKelasUnitCached(kelas, teks(input.unit))
     if (daftar.length) {
-      const barisKelas = daftar.find((row) => teks(row.id_siswa) === id)
+      const barisKelas =
+        daftar.find((row) => teks(row.id_siswa) === id) ||
+        (nisBaris ? daftar.find((row) => teks(row.nis) === nisBaris) : undefined)
       const nama = teks(barisKelas?.nama_siswa) || namaBaris
       const nis = teks(barisKelas?.nis) || nisBaris
-      if (pakaiResmi && nama) {
-        const dariResmi = nomorAbsenResmiUntukNama(nama, kelas, nis)
-        if (dariResmi) return dariResmi
+
+      const dariKolomKelas = noAbsenDariBarisSiswa(barisKelas)
+      if (dariKolomKelas) return dariKolomKelas
+
+      const resmiKelas = cobaResmi(nama, nis)
+      if (resmiKelas) return resmiKelas
+
+      const kunci = barisKelas ? teks(barisKelas.id_siswa) : id
+      let indeks = daftar.findIndex((row) => teks(row.id_siswa) === kunci)
+      if (indeks < 0 && nis) {
+        indeks = daftar.findIndex((row) => teks(row.nis) === nis)
       }
-      if (!pakaiResmi) {
-        const indeks = daftar.findIndex((row) => teks(row.id_siswa) === id)
-        if (indeks >= 0) return String(indeks + 1)
-      }
+      if (indeks >= 0) return String(indeks + 1)
     }
   }
 
-  if (!pakaiResmi) return noAbsenDariBarisSiswa(input.baris)
-
-  if (namaBaris) {
-    const dariResmi = nomorAbsenResmiUntukNama(namaBaris, kelas, nisBaris)
-    if (dariResmi) return dariResmi
-  }
-  return ''
+  return cobaResmi(namaBaris, nisBaris)
 }

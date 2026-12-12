@@ -427,7 +427,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
   const { tahunAjaran, semester } = periodeAjaranSekarang()
   const header = await ambilHeaderCetak(id, teks(asesmen), tahunAjaran, semester)
 
-  const [{ data: detail }, surahs, identitas, noAbsen] = await Promise.all([
+  const [{ data: detail }, surahs, identitas] = await Promise.all([
     header
       ? supabase
           .from(TABEL_DETAIL_RAPOR)
@@ -444,13 +444,15 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
       nis: teks(barisSiswa.nis),
       nisn: teks(barisSiswa.nisn),
     }),
-    resolveNoAbsenSiswaCetak({
-      idSiswa: id,
-      kelas: teks(barisSiswa.kelas),
-      unit: teks(barisSiswa.unit),
-      baris: barisSiswa,
-    }),
   ])
+
+  const noAbsen = await resolveNoAbsenSiswaCetak({
+    idSiswa: id,
+    kelas: teks(barisSiswa.kelas),
+    unit: teks(barisSiswa.unit),
+    baris: barisSiswa,
+    nis: identitas.nis,
+  })
 
   const kodeAsesmenCetak = teks(header?.jenis_asesmen) || teks(asesmen)
   const { pembimbing, labelPembimbing } = await resolvePembimbingCetakRapor({

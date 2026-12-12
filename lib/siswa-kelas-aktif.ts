@@ -280,6 +280,7 @@ export function normalNamaCocok(nama?: string | null) {
 /** Ejaan lain yang tetap memakai nomor absen resmi yang sama. */
 const ALIAS_NAMA_ABSEN: Record<string, string> = {
   'hansa qonitah': 'hasna qonitah',
+  'abid abdullah': 'abid abdulloh',
 }
 
 function namaCocokAbsen(nama?: string | null) {

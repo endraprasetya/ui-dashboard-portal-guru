@@ -88,7 +88,7 @@ export const URUTAN_ABSEN_PUTRA: Record<string, readonly EntriAbsenResmi[]> = {
   ],
   '3B': [
     { nama: 'Abdul Ghani' },
-    { nama: 'Abid Abdulloh' },
+    { nama: 'Abid Abdulloh', nis: '1788' },
     { nama: 'Adithama Rafan Prastya' },
     { nama: 'Annas Abqori' },
     { nama: 'Arfan Naufal Rafassya' },

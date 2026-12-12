@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { PantauanKurmerKepsek } from '@/components/kepsek/pantauan-kurmer-kepsek'
 import { Printer, X } from 'lucide-react'
 import { ModalKerangka } from '@/components/kepsek/modal-kerangka'
 import { GAYA_CETAK_RAPOR_KURMER, LembarRaporKurmer } from '@/components/rapor-kurmer-cetak'
@@ -22,7 +23,10 @@ function BadgeStatus({ teks }: { teks: string }) {
   )
 }
 
+type TabModal = 'kiriman' | 'pantauan'
+
 export function ModalRaporKurmer({ laporan, onTutup }: { laporan: LaporanKepsek; onTutup: () => void }) {
+  const [tabModal, setTabModal] = useState<TabModal>('kiriman')
   const [asesmen, setAsesmen] = useState<JenisAsesmenKurmer>(laporan.raporKurmerRingkas.asesmen)
   const [kelas, setKelas] = useState('semua')
   const [pratinjau, setPratinjau] = useState<DataCetakKurmer | null>(null)
@@ -32,6 +36,11 @@ export function ModalRaporKurmer({ laporan, onTutup }: { laporan: LaporanKepsek;
   const baris = useMemo(() => hitungPemantauanRaporKurmer(mentah, asesmen), [mentah, asesmen])
   const masuk = kumpulanSiswaKurmerMasuk(mentah, asesmen)
   const nama = useMemo(() => new Map(laporan.siswa.map((item) => [item.id_siswa, item.nama_siswa])), [laporan.siswa])
+  const kelasDaftar = useMemo(() => mentah.kelasSiswa.map((blok) => blok.kelas), [mentah.kelasSiswa])
+  const jumlahSiswaPerKelas = useMemo(
+    () => Object.fromEntries(mentah.kelasSiswa.map((blok) => [blok.kelas, blok.idSiswa.length])),
+    [mentah.kelasSiswa],
+  )
 
   const siswaKirim = useMemo(() => {
     return mentah.kelasSiswa
@@ -80,6 +89,27 @@ export function ModalRaporKurmer({ laporan, onTutup }: { laporan: LaporanKepsek;
         lebar="max-w-6xl"
       >
         <div className="mb-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setTabModal('kiriman')}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+              tabModal === 'kiriman' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            Kiriman wali kelas
+          </button>
+          <button
+            type="button"
+            onClick={() => setTabModal('pantauan')}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+              tabModal === 'pantauan' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            Pantauan TP & nilai
+          </button>
+        </div>
+
+        <div className="mb-3 flex flex-wrap gap-2">
           {PILIHAN_ASESMEN_RAPOR_KURMER.map((item) => (
             <button
               key={item}
@@ -93,6 +123,20 @@ export function ModalRaporKurmer({ laporan, onTutup }: { laporan: LaporanKepsek;
             </button>
           ))}
         </div>
+
+        {tabModal === 'pantauan' ? (
+          <PantauanKurmerKepsek
+            tahunAjaran={mentah.tahunAjaran}
+            semester={mentah.semester}
+            kelasDaftar={kelasDaftar}
+            jumlahSiswaPerKelas={jumlahSiswaPerKelas}
+            asesmen={asesmen}
+            currentUser={{ unit: laporan.unit }}
+          />
+        ) : null}
+
+        {tabModal === 'kiriman' ? (
+        <>
         {baris.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">
             Belum ada kelas pada unit ini. Kotak kiriman rapor Kurmer siap dipakai begitu wali kelas menyimpan nilai.
@@ -193,6 +237,8 @@ export function ModalRaporKurmer({ laporan, onTutup }: { laporan: LaporanKepsek;
             </div>
           )}
         </div>
+        </>
+        ) : null}
       </ModalKerangka>
 
       {pratinjau ? (

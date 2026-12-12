@@ -174,7 +174,9 @@ export function LembarRaporKurmer({ data }: { data: DataCetakKurmer }) {
           <tbody>
             <tr>
               <td className="align-top">
-                {catatan.catatan_wali || '……………………………………………………………………………………'}
+                {catatan.catatan_wali?.trim() ||
+                  data.deskripsi_capaian_otomatis?.trim() ||
+                  '……………………………………………………………………………………'}
               </td>
             </tr>
           </tbody>
@@ -381,6 +383,19 @@ export function RaporKurmerCetakPanel({
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
               placeholder="Tuliskan catatan perkembangan, karakter, atau saran untuk orang tua."
             />
+            {data?.deskripsi_capaian_otomatis ? (
+              <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                <p className="text-[11px] font-bold text-indigo-900">Deskripsi capaian otomatis (dari nilai TP)</p>
+                <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700">{data.deskripsi_capaian_otomatis}</p>
+                <button
+                  type="button"
+                  onClick={() => onCatatan(data.deskripsi_capaian_otomatis)}
+                  className="mt-2 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
+                >
+                  Gunakan deskripsi otomatis sebagai catatan wali
+                </button>
+              </div>
+            ) : null}
           </label>
           <label className="text-xs font-bold text-slate-600">
             Nama guru kelas

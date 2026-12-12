@@ -17,6 +17,13 @@ import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
 import { normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { excludeAlumniSiswa, isKelasAlumni, unitLogin, unitSama } from '@/lib/siswa'
 import { resolveIdentitasSiswaCetak } from '@/lib/identitas-siswa-cetak'
+import {
+  fetchMasterTpKonteksKelas,
+  gabungMasterTp,
+  kunciMasterTpMapel,
+  susunDeskripsiCapaianRaporSiswa,
+  type MasterTpBaris,
+} from '@/lib/master-tp-kurmer'
 import { supabase } from '@/lib/supabase'
 
 export {
@@ -170,6 +177,8 @@ export type DataCetakKurmer = {
   catatan: CatatanKurmer
   kepsek: PejabatCetak
   lokasi: string
+  /** Susunan otomatis dari nilai TP tertinggi/terendah per mapel. */
+  deskripsi_capaian_otomatis: string
 }
 
 function teks(value: unknown) {
@@ -968,7 +977,41 @@ export function susunDataCetakDariMemori(
     },
     kepsek: { nama: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama), niy: kepsek.niy },
     lokasi: lokasi || teks(siswa.unit),
+    deskripsi_capaian_otomatis: '',
   }
+}
+
+async function konteksMasterTpUntukCetak(
+  kelas: string,
+  filter: Pick<FilterKurmer, 'tahunAjaran' | 'semester'>,
+): Promise<{ masterPerMapel: Map<string, MasterTpBaris[]>; jumlahTpPerMapel: Map<string, number> }> {
+  const mapelList = mapelAktifKelas(kelas).filter((item) => !item.otomatis)
+  const masterPerMapel = new Map<string, MasterTpBaris[]>()
+  const jumlahTpPerMapel = new Map<string, number>()
+
+  const [{ peta }, setelanHasil] = await Promise.all([
+    fetchMasterTpKonteksKelas({ kelas, tahunAjaran: filter.tahunAjaran, semester: filter.semester }),
+    supabase
+      .from('rapor_kurmer_setelan')
+      .select('kode_mapel,jumlah_tp')
+      .eq('kelas', kelas)
+      .eq('tahun_ajaran', filter.tahunAjaran)
+      .eq('semester', filter.semester),
+  ])
+
+  const setelanMap = new Map<string, number>()
+  for (const row of setelanHasil.data || []) {
+    setelanMap.set(String(row.kode_mapel), clampJumlahTp(Number(row.jumlah_tp) || JUMLAH_TP_BAWAAN))
+  }
+
+  for (const mapel of mapelList) {
+    const jumlah = setelanMap.get(mapel.kode) ?? JUMLAH_TP_BAWAAN
+    const kunci = kunciMasterTpMapel(kelas, mapel.kode)
+    jumlahTpPerMapel.set(mapel.kode, jumlah)
+    masterPerMapel.set(mapel.kode, gabungMasterTp(jumlah, peta.get(kunci) || []))
+  }
+
+  return { masterPerMapel, jumlahTpPerMapel }
 }
 
 export async function fetchDataCetakKurmer(
@@ -991,13 +1034,21 @@ export async function fetchDataCetakKurmer(
   })
   const siswaLengkap: SiswaKurmer = { ...siswa, nis: identitas.nis, nisn: identitas.nisn }
 
-  const [{ data: nilai }, catatan, pejabat] = await Promise.all([
+  const [{ data: nilai }, catatan, pejabat, konteksTp] = await Promise.all([
     fetchNilaiKurmerKelas(filterEfektif),
     fetchCatatanKurmer(idSiswa, filterEfektif),
     fetchPejabatUntukCetak({ unit: siswa.unit || unitLogin(currentUser), kelas: siswa.kelas, idSiswa, namaSiswa: siswa.nama_siswa }),
+    konteksMasterTpUntukCetak(siswa.kelas, filterEfektif),
   ])
 
   const milik = nilai.filter((row) => row.id_siswa === idSiswa)
+  const mapelList = mapelAktifKelas(siswa.kelas).filter((item) => !item.otomatis)
+  const deskripsi_capaian_otomatis = susunDeskripsiCapaianRaporSiswa(
+    milik,
+    konteksTp.masterPerMapel,
+    konteksTp.jumlahTpPerMapel,
+    mapelList,
+  )
   const ringkas = ringkasNilaiSiswa(milik, filterEfektif.jenisAsesmen, siswa.kelas)
   const namaWali = normalisasiGelarNama(
     catatan?.nama_wali || teks(currentUser?.nama_lengkap || currentUser?.nama || currentUser?.username),
@@ -1028,5 +1079,6 @@ export async function fetchDataCetakKurmer(
     },
     kepsek: { nama: namaKepsek, niy: pejabat.kepsek.niy },
     lokasi: pejabat.lokasi || teks(siswa.unit),
+    deskripsi_capaian_otomatis,
   }
 }

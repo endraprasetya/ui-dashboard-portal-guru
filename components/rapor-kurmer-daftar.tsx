@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { Minus, Plus, Save } from 'lucide-react'
 import { diBawahKkm, predikatDariKkm } from '@/lib/kkm-kurmer'
+import { tautanKeMasterTp } from '@/components/kelola-master-tp-kurmer'
+import { deskripsiTpTerisi, type MasterTpBaris } from '@/lib/master-tp-kurmer'
 import {
   formatNilaiKurmer,
   JUMLAH_TP_MAX,
@@ -19,11 +21,15 @@ function InputNilai({
   onChange,
   ariaLabel,
   ditekankan,
+  nonaktif,
+  judul,
 }: {
   value: number | null
   onChange: (nilai: number | null) => void
   ariaLabel: string
   ditekankan?: boolean
+  nonaktif?: boolean
+  judul?: string
 }) {
   const [teks, setTeks] = useState(value == null ? '' : String(value))
 
@@ -36,8 +42,11 @@ function InputNilai({
       type="text"
       inputMode="decimal"
       aria-label={ariaLabel}
+      title={judul}
+      disabled={nonaktif}
       value={teks}
       onChange={(event) => {
+        if (nonaktif) return
         const raw = event.target.value.replace(',', '.')
         if (raw && !/^\d{0,3}(\.\d{0,1})?$/.test(raw)) return
         if (Number(raw) > 100) return
@@ -45,7 +54,11 @@ function InputNilai({
         onChange(parseNilaiKurmer(raw))
       }}
       className={`w-14 rounded-md border px-1 py-1 text-center text-xs font-semibold tabular-nums ${
-        ditekankan ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 bg-white'
+        nonaktif
+          ? 'cursor-not-allowed border-amber-200 bg-amber-50/80 text-amber-400'
+          : ditekankan
+            ? 'border-indigo-400 bg-indigo-50'
+            : 'border-slate-200 bg-white'
       }`}
     />
   )
@@ -66,6 +79,8 @@ export function RaporKurmerDaftar({
   kkm = null,
   hanyaBaca = false,
   sumberPai = 0,
+  masterTp = [],
+  onFokusUrutanTp,
 }: {
   siswa: SiswaKurmer[]
   baris: BarisNilaiKurmer[]
@@ -81,8 +96,11 @@ export function RaporKurmerDaftar({
   kkm?: number | null
   hanyaBaca?: boolean
   sumberPai?: number
+  masterTp?: MasterTpBaris[]
+  onFokusUrutanTp?: (urutan: number) => void
 }) {
   const petaSiswa = new Map(siswa.map((item) => [item.id_siswa, item]))
+  const masterAktif = masterTp.slice(0, jumlahTp)
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -145,11 +163,21 @@ export function RaporKurmerDaftar({
             <tr>
               <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2">No</th>
               <th className="sticky left-8 z-10 min-w-44 bg-slate-50 px-3 py-2">NIS / Nama Peserta Didik</th>
-              {Array.from({ length: jumlahTp }, (_, i) => (
-                <th key={`tp-${i}`} className="px-1 py-2 text-center">
-                  TP{i + 1}
-                </th>
-              ))}
+              {Array.from({ length: jumlahTp }, (_, i) => {
+                const urutan = i + 1
+                const deskripsi = masterAktif[i]?.deskripsi_tp || ''
+                const terisi = deskripsiTpTerisi(deskripsi)
+                return (
+                  <th
+                    key={`tp-${i}`}
+                    className={`px-1 py-2 text-center ${terisi ? 'cursor-help' : 'text-amber-700'}`}
+                    title={terisi ? deskripsi : `TP${urutan}: deskripsi belum diisi di Kelola Master TP`}
+                  >
+                    TP{urutan}
+                    {!terisi && !hanyaBaca ? <span className="block text-[8px] font-bold text-amber-600">🔒</span> : null}
+                  </th>
+                )
+              })}
               <th className="px-2 py-2 text-center">NH</th>
               <th className={`px-2 py-2 text-center ${filter.jenisAsesmen === 'ASTS' ? 'text-indigo-700' : ''}`}>ASTS</th>
               <th className={`px-2 py-2 text-center ${filter.jenisAsesmen === 'ASAS' ? 'text-indigo-700' : ''}`}>ASAS</th>
@@ -197,19 +225,42 @@ export function RaporKurmerDaftar({
                             —
                           </td>
                         ))
-                      : row.tp.map((nilai, tpIndex) => (
-                          <td key={`${row.id_siswa}-tp-${tpIndex}`} className="px-1 py-1">
-                            <InputNilai
-                              value={nilai}
-                              ariaLabel={`TP${tpIndex + 1} ${profil?.nama_siswa || ''}`}
-                              onChange={(berikutnya) => {
-                                const tp = [...row.tp]
-                                tp[tpIndex] = berikutnya
-                                onUbah(row.id_siswa, { tp })
-                              }}
-                            />
-                          </td>
-                        ))}
+                      : row.tp.map((nilai, tpIndex) => {
+                          const urutan = tpIndex + 1
+                          const deskripsi = masterAktif[tpIndex]?.deskripsi_tp || ''
+                          const bolehNilai = deskripsiTpTerisi(deskripsi)
+                          return (
+                            <td key={`${row.id_siswa}-tp-${tpIndex}`} className="px-1 py-1">
+                              <div className="flex flex-col items-center gap-0.5">
+                                <InputNilai
+                                  value={nilai}
+                                  nonaktif={!bolehNilai}
+                                  judul={
+                                    bolehNilai ? deskripsi : `Isi deskripsi TP${urutan} di panel Kelola Master TP terlebih dahulu`
+                                  }
+                                  ariaLabel={`TP${urutan} ${profil?.nama_siswa || ''}`}
+                                  onChange={(berikutnya) => {
+                                    const tp = [...row.tp]
+                                    tp[tpIndex] = berikutnya
+                                    onUbah(row.id_siswa, { tp })
+                                  }}
+                                />
+                                {!bolehNilai ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onFokusUrutanTp?.(urutan)
+                                      tautanKeMasterTp(urutan)
+                                    }}
+                                    className="text-[9px] font-bold text-indigo-600 underline"
+                                  >
+                                    Isi TP{urutan}
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          )
+                        })}
                     <td className={`px-2 py-1.5 text-center font-black tabular-nums ${diBawahKkm(row.nh, kkm) ? 'bg-rose-50 text-rose-700' : 'text-slate-800'}`}>
                       {formatNilaiKurmer(row.nh)}
                     </td>
