@@ -51,7 +51,7 @@ import { cariRekapan } from '@/lib/ujian-relasi'
 
 export const KEPALA_SEKOLAH = {
   nama: 'Sri Sunarko Utomo, S.Pd',
-  niy: '197805202013 0208',
+  niy: '19780520201307208',
 }
 
 export function teksPeran(role?: string | null) {

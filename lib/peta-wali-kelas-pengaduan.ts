@@ -186,3 +186,20 @@ export function kelasBinaanWaliKelas(user?: unknown): string[] {
 export function adalahWaliKelasTerpetakan(user?: unknown) {
   return kelasBinaanWaliKelas(user).length > 0
 }
+
+const ROMBEL_EKSTRA_WALI = new Set(['4A', '4B', '4C', '4D', '5A', '5B', '5C', '5D', '6A', '6B', '6C', '6D'])
+
+/** Rombel wali kelas resmi jenjang 4A–6D untuk akun yang cocok dengan pemetaan. */
+export function kelasBinaanWaliKelasEkstra(user?: unknown): string[] {
+  return kelasBinaanWaliKelas(user)
+    .map((k) => normalKelas(k))
+    .filter((k) => ROMBEL_EKSTRA_WALI.has(k))
+}
+
+/** Rombel awal filter ekstra: wali kelas 4A–6D jika terpetakan, selain itu `semua`. */
+export function rombelEkstraDefaultUntukGuru(user?: unknown): string {
+  const binaan = kelasBinaanWaliKelasEkstra(user)
+  if (binaan.length === 1) return binaan[0]
+  if (binaan.length > 1) return binaan[0]
+  return 'semua'
+}

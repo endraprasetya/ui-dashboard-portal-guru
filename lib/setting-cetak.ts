@@ -1,3 +1,4 @@
+import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
 import { supabase } from '@/lib/supabase'
 
 export type BarisSetting = {
@@ -159,6 +160,10 @@ function cariKepsek(baris: BarisSetting[], unit: string, dikenal: string[]): Pej
     if (!k.startsWith('kepsek ')) continue
     if (!barisUntukUnit(row.nama_variabel, unit, dikenal)) continue
     return { nama: teks(row.nilai), niy: teks(row.niy) }
+  }
+
+  if (kunci(unit).includes('nogosari')) {
+    return { nama: KEPALA_SEKOLAH.nama, niy: KEPALA_SEKOLAH.niy }
   }
 
   return { nama: '', niy: '' }

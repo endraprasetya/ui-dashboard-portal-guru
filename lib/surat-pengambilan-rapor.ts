@@ -1,10 +1,11 @@
+import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
 import { rupiahKeringanan, type PengajuanKeringanan } from '@/lib/pengajuan-keringanan'
 
 export const JUDUL_SURAT_PENGAMBILAN_RAPOR = 'SURAT REKOMENDASI PENGAMBILAN RAPOR'
 export const TAHUN_PELAJARAN_BAWAAN = '2026/2027'
 export const KEPALA_SURAT_PENGAMBILAN_RAPOR = {
-  nama: 'Sri Sunarko Utomo, S.Pd.',
-  niy: '197805202013 0208',
+  nama: KEPALA_SEKOLAH.nama.endsWith('.') ? KEPALA_SEKOLAH.nama : `${KEPALA_SEKOLAH.nama}.`,
+  niy: KEPALA_SEKOLAH.niy,
 }
 
 export type DataSuratPengambilanRapor = {

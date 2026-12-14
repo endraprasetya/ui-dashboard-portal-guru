@@ -20,11 +20,15 @@ const DAFTAR_NAV: ItemNav[] = [
   { id: 'pengaduan', label: 'Pengaduan', href: '/?view=pengaduan', view: 'pengaduan' },
   { id: 'pengumuman', label: 'Pengumuman', href: '/?view=pengumuman', view: 'pengumuman' },
   { id: 'rapor_kurmer', label: 'Rapor Kurmer', href: '/rapor-kurmer' },
+  { id: 'ekstrakurikuler', label: 'Ekstrakurikuler', href: '/ekstrakurikuler' },
 ]
 
 function aktif(item: ItemNav, pathname: string, currentView?: string) {
   if (item.href === '/rapor-kurmer') {
     return pathname === '/rapor-kurmer' || pathname.startsWith('/rapor-kurmer/')
+  }
+  if (item.href === '/ekstrakurikuler') {
+    return pathname === '/ekstrakurikuler' || pathname.startsWith('/ekstrakurikuler/')
   }
   if (item.href === '/data-siswa') return pathname.startsWith('/data-siswa')
   if (item.view && pathname === '/') return currentView === item.view
