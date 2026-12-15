@@ -70,7 +70,7 @@ export const URUTAN_ABSEN_PUTRA: Record<string, readonly EntriAbsenResmi[]> = {
     { nama: 'Farzan Muhammad Rizan' },
     { nama: 'Hamdan Raffasya Hanif' },
     { nama: 'Kiano Firaz Alhasan' },
-    { nama: 'Muhammad Fahreza Agoestian' },
+    { nama: 'Muhammad Fahreza Agoestian', nis: '231773' },
     { nama: 'Muhammad Al Fatih' },
     { nama: 'Muhammad At Taufiqi' },
     { nama: 'Muhammad Fatah' },

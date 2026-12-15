@@ -313,13 +313,22 @@ export function saringMuridAktif<T extends BarisSiswaMin>(daftar: T[], tampilkan
   return daftar.filter((row) => !adalahMuridPindah(row))
 }
 
+function nisCocokUrutanAbsenResmi(mentah?: string | null, dikenal?: string | null) {
+  const a = String(mentah || '').replace(/\D/g, '')
+  const b = String(dikenal || '').replace(/\D/g, '')
+  if (a.length < 3 || b.length < 3) return false
+  if (a === b) return true
+  return a.endsWith(b) || b.endsWith(a)
+}
+
 export function indeksUrutanAbsenResmi(nama: string, kelas: string, nis?: string | null) {
   const daftar = entriAbsenKelas(kelas)
   if (!daftar.length) return -1
   const nisNorm = String(nis || '').trim()
   if (nisNorm) {
     for (let i = 0; i < daftar.length; i++) {
-      if (daftar[i].nis && daftar[i].nis === nisNorm) return i
+      const nisEntri = daftar[i].nis
+      if (nisEntri && nisCocokUrutanAbsenResmi(nisNorm, nisEntri)) return i
     }
   }
   const n = namaCocokAbsen(nama)
