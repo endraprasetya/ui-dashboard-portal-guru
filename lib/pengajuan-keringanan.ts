@@ -181,7 +181,7 @@ export function pengajuanIsianFormWaliAd(item: PengajuanKeringanan) {
 }
 
 export function pengajuanPengambilanRaporAsas(item: Pick<PengajuanKeringanan, 'jenisKegiatan'>) {
-  return /pengambilan\s+rapor\s+asas/i.test(String(item.jenisKegiatan || ''))
+  return /pengambilan\s+rapor/i.test(String(item.jenisKegiatan || ''))
 }
 
 export function labelJenisKegiatanPengajuan(jenis?: string | null) {

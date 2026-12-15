@@ -6,7 +6,7 @@ import { Printer, X } from 'lucide-react'
 import { formatTanggalPanjang } from '@/lib/hari-kerja'
 import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
 import { formatWaktuKeringanan, pengajuanPengambilanRaporAsas, rupiahKeringanan, teksPelunasanPengajuan, type PengajuanKeringanan } from '@/lib/pengajuan-keringanan'
-import { dataSuratPengambilanRapor, JUDUL_SURAT_PENGAMBILAN_RAPOR, KEPALA_SURAT_PENGAMBILAN_RAPOR } from '@/lib/surat-pengambilan-rapor'
+import { dataSuratPengambilanRapor, JUDUL_SURAT_PENGAMBILAN_RAPOR, KEPALA_SURAT_PENGAMBILAN_RAPOR, TAHUN_PELAJARAN_BAWAAN } from '@/lib/surat-pengambilan-rapor'
 
 const KOP = '/surat/kop-surat.jpg'
 const STEMPEL = '/surat/stempel.png'
@@ -157,7 +157,7 @@ export function SuratRekomendasiKeringanan({
               <li>Target penyelesaian seluruh tunggakan: {suratPengambilan.target}</li>
             </ol>
             <p className="text-justify">
-              Berdasarkan permohonan tersebut, sekolah memberikan rekomendasi pengambilan rapor Semester 1 Tahun Pelajaran {suratPengambilan.tahunPelajaran} dengan ketentuan sebagai berikut:
+              Berdasarkan permohonan tersebut, sekolah memberikan rekomendasi pengambilan rapor Semester 1 Tahun Pelajaran {TAHUN_PELAJARAN_BAWAAN} dengan ketentuan sebagai berikut:
             </p>
             <ol className="my-3 ml-6 list-decimal space-y-1 pl-4 text-justify">
               <li>Wali murid berkomitmen untuk menyelesaikan seluruh sisa kewajiban administrasi sesuai target waktu yang telah disampaikan.</li>

@@ -25,9 +25,9 @@ function bandingKelas(a: string, b: string) {
 }
 
 function kelasStatus(status: StatusPengajuanKeringanan) {
-  if (status === 'disetujui') return 'bg-emerald-100 text-emerald-800'
-  if (status === 'ditolak') return 'bg-rose-100 text-rose-800'
-  return 'bg-amber-100 text-amber-900'
+  if (status === 'disetujui') return 'bg-green-600 text-white'
+  if (status === 'ditolak') return 'bg-red-600 text-white'
+  return 'bg-yellow-400 text-yellow-950'
 }
 
 function BarisIsianForm({ huruf, judul, isi, paksa }: { huruf: string; judul: string; isi: string; paksa?: boolean }) {
@@ -125,6 +125,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
   const [catatan, setCatatan] = useState('')
   const [menyimpan, setMenyimpan] = useState(false)
   const [surat, setSurat] = useState<PengajuanKeringanan | null>(null)
+  const [nisRiwayat, setNisRiwayat] = useState<string | null>(null)
 
   const muat = (diam = false) => {
     if (!unit) {
@@ -287,6 +288,41 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
                       </p>
                       <p className="mt-1 text-[11px] text-slate-500">Surat {item.nomorSurat}</p>
                       <p className="text-[11px] text-slate-400">{formatWaktuKeringanan(item.dibuatPada)}</p>
+                      {data.filter((baris) => baris.nis === item.nis).length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setNisRiwayat((sekarang) => (sekarang === item.nis ? null : item.nis))}
+                          className="mt-1 text-[11px] font-bold text-sky-800 underline"
+                        >
+                          Riwayat ({data.filter((baris) => baris.nis === item.nis).length})
+                        </button>
+                      ) : null}
+                      {nisRiwayat === item.nis ? (
+                        <ul className="mt-2 space-y-1 border-t border-slate-200 pt-2">
+                          {data
+                            .filter((baris) => baris.nis === item.nis)
+                            .slice()
+                            .sort((a, b) => b.dibuatPada.localeCompare(a.dibuatPada))
+                            .map((baris) => (
+                              <li key={baris.id} className="text-[11px] leading-snug text-slate-700">
+                                <span className="font-bold">{formatWaktuKeringanan(baris.dibuatPada) || '—'}</span>
+                                {' · '}
+                                {baris.jenisKegiatan || 'Pengajuan'}
+                                {' · '}
+                                {rupiahKeringanan(baris.nominalTunggakan)}
+                                {' · '}
+                                <span className={`rounded-full px-1.5 py-0.5 font-bold ${kelasStatus(baris.statusPersetujuan)}`}>
+                                  {labelStatusPengajuanKeringanan(baris.statusPersetujuan)}
+                                </span>
+                                {baris.statusPersetujuan === 'disetujui' ? (
+                                  <button type="button" onClick={() => setSurat(baris)} className="ml-1 font-bold text-emerald-800 underline">
+                                    Surat
+                                  </button>
+                                ) : null}
+                              </li>
+                            ))}
+                        </ul>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2 font-bold text-slate-800">{rupiahKeringanan(item.nominalTunggakan)}</td>
                     <td className="max-w-md min-w-[17rem] px-3 py-2">
@@ -364,7 +400,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
                             onClick={() => setSurat(item)}
                             className="rounded-lg border border-emerald-300 px-2 py-1 text-[11px] font-extrabold text-emerald-900"
                           >
-                            Lihat surat
+                            Buka Surat Rekomendasi
                           </button>
                         ) : (
                           <span className="text-[11px] text-slate-400">Selesai</span>
