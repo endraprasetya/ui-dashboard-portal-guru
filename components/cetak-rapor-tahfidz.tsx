@@ -71,10 +71,15 @@ export const GAYA_CETAK_RAPOR_TAHFIDZ = `
   .lembar-rapor header h1 { font-size: 14pt; font-weight: 700; line-height: 1.35; margin: 0; text-align: center; }
   .lembar-rapor header p { font-size: 13pt; font-weight: 700; line-height: 1.35; margin: 0; text-align: center; }
   .lembar-rapor .identitas { font-size: 12pt; line-height: 1.5; margin-top: 4mm; table-layout: fixed; width: 100%; }
-  .lembar-rapor .identitas td { padding: 1px 3px; vertical-align: middle; }
-  .lembar-rapor .identitas td:nth-child(1),
-  .lembar-rapor .identitas td:nth-child(3) { width: 4.5rem; }
-  .lembar-rapor .identitas td.nilai-nis { max-width: 11.5rem; word-break: break-word; }
+  .lembar-rapor .identitas col.identitas-label-kiri { width: 11%; }
+  .lembar-rapor .identitas col.identitas-nilai-kiri { width: 39%; }
+  .lembar-rapor .identitas col.identitas-label-kanan { width: 17%; }
+  .lembar-rapor .identitas col.identitas-nilai-kanan { width: 33%; }
+  .lembar-rapor .identitas td { padding: 1px 4px; vertical-align: top; }
+  .lembar-rapor .identitas td.identitas-label { white-space: nowrap; padding-right: 6px; }
+  .lembar-rapor .identitas td.identitas-nilai { padding-left: 0; }
+  .lembar-rapor .identitas td.identitas-label-kanan { padding-left: 10px; }
+  .lembar-rapor .identitas td.nilai-nis { word-break: break-word; overflow-wrap: anywhere; }
   .lembar-rapor .tabel-nilai { font-size: 12pt; margin-top: 3mm; table-layout: fixed; width: 100%; }
   ${gayaLebarKolomTabelRaporHqCss()}
   .lembar-rapor .tabel-nilai .kotak-hijau { font-size: 12pt; line-height: 1.2; padding: 4px 2px; vertical-align: middle; }
@@ -561,18 +566,24 @@ export function LembarRaporTahfidz({ data, sunting }: { data: DataCetakRaporTahf
       </header>
 
       <table className="identitas">
+        <colgroup>
+          <col className="identitas-label-kiri" />
+          <col className="identitas-nilai-kiri" />
+          <col className="identitas-label-kanan" />
+          <col className="identitas-nilai-kanan" />
+        </colgroup>
         <tbody>
           <tr>
-            <td className="w-[70px]">Nama</td>
-            <td>: {siswa.nama || '-'}</td>
-            <td className="w-[92px]">No. Absen</td>
-            <td>: {siswa.noAbsen || '-'}</td>
+            <td className="identitas-label">Nama</td>
+            <td className="identitas-nilai">: {siswa.nama || '-'}</td>
+            <td className="identitas-label identitas-label-kanan whitespace-nowrap">No. Absen</td>
+            <td className="identitas-nilai whitespace-nowrap">: {siswa.noAbsen || '-'}</td>
           </tr>
           <tr>
-            <td>Kelas</td>
-            <td>: {siswa.kelasTampil || siswa.kelas || '-'}</td>
-            <td>NIS/NISN</td>
-            <td className="nilai-nis">: {nisNisn}</td>
+            <td className="identitas-label">Kelas</td>
+            <td className="identitas-nilai">: {siswa.kelasTampil || siswa.kelas || '-'}</td>
+            <td className="identitas-label identitas-label-kanan whitespace-nowrap">NIS/NISN</td>
+            <td className="identitas-nilai nilai-nis">: {nisNisn}</td>
           </tr>
         </tbody>
       </table>

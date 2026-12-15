@@ -1,4 +1,4 @@
-import { KEPALA_SEKOLAH } from '@/lib/kepala-sekolah'
+import { KEPALA_SEKOLAH, sinkronNiyKepsek } from '@/lib/kepala-sekolah'
 import { supabase } from '@/lib/supabase'
 
 export type BarisSetting = {
@@ -145,13 +145,18 @@ function barisUntukUnit(namaVar: string, unit: string, dikenal: string[]) {
   return kunci(unitBaris) === unitSiswa
 }
 
+function pejabatKepsek(nama: string, niy: string): PejabatCetak {
+  const namaBersih = teks(nama)
+  return { nama: namaBersih, niy: sinkronNiyKepsek(namaBersih, teks(niy)) }
+}
+
 function cariKepsek(baris: BarisSetting[], unit: string, dikenal: string[]): PejabatCetak {
   if (!kunci(unit)) return { nama: '', niy: '' }
 
   const exact = kunci(`Kepsek_${unit}`)
   for (const row of baris) {
     if (kunci(row.nama_variabel) === exact) {
-      return { nama: teks(row.nilai), niy: teks(row.niy) }
+      return pejabatKepsek(row.nilai, row.niy)
     }
   }
 
@@ -159,11 +164,11 @@ function cariKepsek(baris: BarisSetting[], unit: string, dikenal: string[]): Pej
     const k = kunci(row.nama_variabel)
     if (!k.startsWith('kepsek ')) continue
     if (!barisUntukUnit(row.nama_variabel, unit, dikenal)) continue
-    return { nama: teks(row.nilai), niy: teks(row.niy) }
+    return pejabatKepsek(row.nilai, row.niy)
   }
 
   if (kunci(unit).includes('nogosari')) {
-    return { nama: KEPALA_SEKOLAH.nama, niy: KEPALA_SEKOLAH.niy }
+    return pejabatKepsek(KEPALA_SEKOLAH.nama, KEPALA_SEKOLAH.niy)
   }
 
   return { nama: '', niy: '' }

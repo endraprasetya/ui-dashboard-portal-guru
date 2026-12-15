@@ -1,7 +1,9 @@
 import {
+  ROMBEL_EKSTRA_4_6,
   tahunAjaranEkstra,
   dalamCakupanEkstra,
   genderSiswaDariKelas,
+  jenjangDariKelas,
   kegiatanCocokGender,
   kelasCocokFilter,
   predikatNilaiEkstra,
@@ -10,9 +12,10 @@ import {
   type KegiatanEkstra,
   type StatusAbsensiEkstra,
 } from '@/lib/ekstrakurikuler'
+import { rombelQueryEkstra } from '@/lib/peta-wali-kelas-pengaduan'
 import { normalKelas } from '@/lib/qiroah'
 import { nisDariBaris } from '@/lib/siswa-kelas-aktif'
-import { fetchDaftarSiswa, unitCocok, unitLogin, unitSama } from '@/lib/siswa'
+import { unitCocok, unitLogin, unitSama } from '@/lib/siswa'
 import { supabase } from '@/lib/supabase'
 
 export type SiswaEkstra = {
@@ -183,38 +186,58 @@ export async function fetchKegiatanEkstra(): Promise<{ data: KegiatanEkstra[]; e
   return { data: baris, error: null }
 }
 
+const KOLOM_SISWA_EKSTRA = 'id_siswa,nis,nama_siswa,kelas,unit'
+
+function rombelUntukQuery(filterKelas: string, currentUser?: { unit?: string; sekolah?: string } | null) {
+  const dariPeta = rombelQueryEkstra(currentUser, filterKelas)
+  if (dariPeta.length > 0) return dariPeta
+  const f = normalKelas(filterKelas)
+  if (f && f !== 'semua' && dalamCakupanEkstra(f)) return [f]
+  if (filterKelas === 'semua' || !filterKelas) return [...ROMBEL_EKSTRA_4_6]
+  if (/^\d$/.test(filterKelas)) {
+    const jenjang = Number(filterKelas)
+    return ROMBEL_EKSTRA_4_6.filter((r) => jenjangDariKelas(r) === jenjang)
+  }
+  return dalamCakupanEkstra(filterKelas) ? [f] : []
+}
+
+async function fetchSiswaRombelSupabase(kelas: string[], unit?: string) {
+  if (kelas.length === 0) return { rows: [] as Record<string, unknown>[], error: null as string | null }
+  let query = supabase
+    .from('siswa')
+    .select(KOLOM_SISWA_EKSTRA)
+    .in('kelas', kelas)
+    .not('kelas', 'ilike', '%Alumni%')
+    .order('nama_siswa', { ascending: true })
+  const { data, error } = await query
+  if (error) return { rows: [], error: error.message || 'Gagal memuat siswa.' }
+  let rows = (data || []) as Record<string, unknown>[]
+  if (unit) rows = rows.filter((row) => unitSama(unit, teks(row.unit)))
+  return { rows, error: null }
+}
+
 export async function fetchSiswaEkstra(
   filterKelas: string,
   currentUser?: { unit?: string; sekolah?: string } | null,
 ): Promise<{ data: SiswaEkstra[]; error: string | null }> {
   const unit = unitLogin(currentUser)
-  let daftar: Awaited<ReturnType<typeof fetchDaftarSiswa>>
-  try {
-    daftar = await fetchDaftarSiswa()
-  } catch {
-    return { data: [], error: 'Gagal memuat data siswa dari Supabase.' }
-  }
+  const kelas = rombelUntukQuery(filterKelas, currentUser)
+  const { rows, error } = await fetchSiswaRombelSupabase(kelas, unit)
+  if (error) return { data: [], error }
 
-  const aktif = daftar.filter((row) => {
-    const kelas = teks(row.kelas)
-    const unitSiswa = teks(row.unit)
-    if (!dalamCakupanEkstra(kelas)) return false
-    if (unit && !unitSama(unit, unitSiswa)) return false
-    return kelasCocokFilter(kelas, filterKelas)
-  })
-
-  const hasil = aktif
+  const hasil = rows
     .map((row) => {
       const kunciNis = nisNorm(nisDariBaris({ nis: row.nis, id_siswa: row.id_siswa }))
+      const kelasBaris = normalKelas(teks(row.kelas))
       return {
         nis: kunciNis,
         nama_siswa: teks(row.nama_siswa),
-        kelas: normalKelas(teks(row.kelas)),
+        kelas: kelasBaris,
         unit: teks(row.unit),
-        gender: genderSiswaDariKelas(teks(row.kelas)),
+        gender: genderSiswaDariKelas(kelasBaris),
       }
     })
-    .filter((row) => row.nis)
+    .filter((row) => row.nis && dalamCakupanEkstra(row.kelas) && kelasCocokFilter(row.kelas, filterKelas))
     .sort(
       (a, b) =>
         normalKelas(a.kelas).localeCompare(normalKelas(b.kelas), 'id', { numeric: true }) ||

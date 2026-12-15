@@ -915,6 +915,7 @@ export async function simpanJurnalHari(payload: {
         ttd: entry.ttd || null,
         tugas: entry.tugas || '',
         guru: entry.guru || payload.guru || '',
+        unit: payload.unit || null,
       }
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row))

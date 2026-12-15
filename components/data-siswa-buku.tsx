@@ -5,6 +5,7 @@ import { ArrowLeft, Search, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { adalahBendahara } from '@/lib/bendahara'
 import { adalahKepalaSekolah } from '@/lib/kepala-sekolah'
+import { KelolaSiswaPindah } from '@/components/kelola-siswa-pindah'
 import { unitLogin } from '@/lib/siswa'
 
 const KELAS = ['1A', '1B', '1C', '1D', '2A', '2B', '2C', '2D', '3A', '3B', '3C', '3D', '4A', '4B', '4C', '4D', '5A', '5B', '5C', '5D', '6A', '6B', '6C', '6D']
@@ -76,6 +77,7 @@ export function DataSiswaBuku() {
   const [halaman, setHalaman] = useState(1)
   const [detail, setDetail] = useState<BarisSiswa | null>(null)
   const [unitAktif, setUnitAktif] = useState('')
+  const [bolehKelolaPindah, setBolehKelolaPindah] = useState(false)
 
   useEffect(() => {
     try {
@@ -86,6 +88,7 @@ export function DataSiswaBuku() {
         return
       }
       setUnitAktif(unitLogin(user))
+      setBolehKelolaPindah(adalahKepalaSekolah(user) || adalahBendahara(user))
       setKembali(
         adalahKepalaSekolah(user)
           ? '/dashboard/kepala-sekolah'
@@ -214,6 +217,7 @@ export function DataSiswaBuku() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-6">
+        {bolehKelolaPindah ? <KelolaSiswaPindah unit={unitAktif} /> : null}
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
           <label className="min-w-0 flex-1 text-xs font-bold text-slate-600">
             Cari siswa

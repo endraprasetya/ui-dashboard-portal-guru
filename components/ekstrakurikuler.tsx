@@ -25,14 +25,20 @@ import {
   genderSiswaDariKelas,
   kegiatanCocokGender,
   labelStatusAbsensi,
-  opsiFilterRombelEkstra,
   parseNilaiPraktek,
   predikatNilaiEkstra,
   type KegiatanEkstra,
   type StatusAbsensiEkstra,
 } from '@/lib/ekstrakurikuler'
 import { teacherName } from '@/lib/jurnal'
-import { kelasBinaanWaliKelasEkstra, rombelEkstraDefaultUntukGuru } from '@/lib/peta-wali-kelas-pengaduan'
+import {
+  bolehAksesMenuEkstrakurikuler,
+  bolehFilterSemuaRombelEkstra,
+  kelasBinaanWaliKelasEkstra,
+  kelasTerikatEkstra,
+  opsiFilterRombelUntukGuru,
+  rombelEkstraDefaultUntukGuru,
+} from '@/lib/peta-wali-kelas-pengaduan'
 import { unitLogin } from '@/lib/siswa'
 
 type TabEkstra = 'peserta' | 'absensi' | 'materi' | 'nilai'
@@ -44,8 +50,6 @@ const TAB: { id: TabEkstra; label: string }[] = [
   { id: 'nilai', label: 'Nilai Praktek' },
 ]
 
-const OPSI_FILTER_ROMBEL = opsiFilterRombelEkstra()
-
 export function EkstrakurikulerHalaman() {
   const [user, setUser] = useState<any>(null)
   const [siap, setSiap] = useState(false)
@@ -55,6 +59,10 @@ export function EkstrakurikulerHalaman() {
       const raw = localStorage.getItem('user_session')
       const sesi = raw ? JSON.parse(raw) : null
       if (!sesi) {
+        window.location.replace('/')
+        return
+      }
+      if (!bolehAksesMenuEkstrakurikuler(sesi)) {
         window.location.replace('/')
         return
       }
@@ -87,7 +95,7 @@ export function EkstrakurikulerHalaman() {
           </div>
           <p className="hidden text-right text-xs font-bold text-slate-700 sm:block">{nama}</p>
         </div>
-        <PortalGuruNav />
+        <PortalGuruNav currentUser={user} />
       </header>
       <main className="mx-auto max-w-6xl p-4 sm:p-6">
         <EkstrakurikulerPanel currentUser={user} onBack={() => window.location.assign('/')} />
@@ -101,8 +109,12 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
   const unit = unitLogin(currentUser)
   const [tab, setTab] = useState<TabEkstra>('peserta')
   const [filterKelas, setFilterKelas] = useState(() => rombelEkstraDefaultUntukGuru(currentUser))
-  const [rosterUnit, setRosterUnit] = useState<SiswaEkstra[]>([])
   const rombelWali = useMemo(() => kelasBinaanWaliKelasEkstra(currentUser), [currentUser])
+  const opsiFilterRombel = useMemo(() => opsiFilterRombelUntukGuru(currentUser), [currentUser])
+  const kunciFilter = useMemo(
+    () => kelasTerikatEkstra(currentUser, filterKelas),
+    [currentUser, filterKelas],
+  )
   const [kegiatanList, setKegiatanList] = useState<KegiatanEkstra[]>([])
   const [ekstraId, setEkstraId] = useState('')
   const [siswa, setSiswa] = useState<SiswaEkstra[]>([])
@@ -119,10 +131,15 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
 
   const kegiatan = useMemo(() => kegiatanList.find((k) => k.id === ekstraId), [kegiatanList, ekstraId])
 
+  useEffect(() => {
+    const terikat = kelasTerikatEkstra(currentUser, filterKelas)
+    if (terikat !== filterKelas) setFilterKelas(terikat)
+  }, [currentUser, filterKelas])
+
   const genderRombel = useMemo(() => {
-    if (filterKelas === 'semua') return null
-    return genderSiswaDariKelas(filterKelas)
-  }, [filterKelas])
+    if (kunciFilter === 'semua') return null
+    return genderSiswaDariKelas(kunciFilter)
+  }, [kunciFilter])
 
   const kegiatanPilihan = useMemo(() => {
     return kegiatanList.filter((k) => {
@@ -133,13 +150,12 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
   }, [kegiatanList, siswa, genderRombel])
 
   const petaSiswa = useMemo(() => new Map(siswa.map((s) => [s.nis, s])), [siswa])
-  const petaRoster = useMemo(() => new Map(rosterUnit.map((s) => [s.nis, s])), [rosterUnit])
   const petaPeserta = useMemo(() => new Map(peserta.map((p) => [p.nis, p])), [peserta])
 
   const pesertaAktif = useMemo(() => {
     return peserta
       .map((p) => {
-        const profil = petaSiswa.get(p.nis) || petaRoster.get(p.nis)
+        const profil = petaSiswa.get(p.nis)
         if (profil) return { ...profil, wajib: p.wajib, pesertaId: p.id }
         return {
           nis: p.nis,
@@ -152,25 +168,21 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
         }
       })
       .filter((row) => !kegiatan || kegiatanCocokGender(kegiatan, row.gender))
-  }, [peserta, petaSiswa, petaRoster, kegiatan])
+  }, [peserta, petaSiswa, kegiatan])
 
   const nisPesertaFilter = useMemo(() => pesertaAktif.map((p) => p.nis), [pesertaAktif])
 
   const muatDasar = useCallback(async () => {
     setMemuat(true)
     setGalat(false)
-    const [kg, sw, swSemua] = await Promise.all([
-      fetchKegiatanEkstra(),
-      fetchSiswaEkstra(filterKelas, currentUser),
-      fetchSiswaEkstra('semua', currentUser),
-    ])
+    const rombelMuat = kelasTerikatEkstra(currentUser, filterKelas)
+    const [kg, sw] = await Promise.all([fetchKegiatanEkstra(), fetchSiswaEkstra(rombelMuat, currentUser)])
     if (kg.error) {
       setGalat(true)
       setStatus(kg.error)
     }
     setKegiatanList(kg.data)
     setSiswa(sw.data)
-    setRosterUnit(swSemua.data)
     if (sw.error) {
       setGalat(true)
       setStatus(sw.error)
@@ -186,8 +198,8 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
       )
     }
 
-    if (kg.data.length && swSemua.data.length) {
-      const sync = await pastikanKepanduanWajib(swSemua.data, kg.data, unit)
+    if (kg.data.length && sw.data.length) {
+      const sync = await pastikanKepanduanWajib(sw.data, kg.data, unit)
       if (!sync.ok) {
         setGalat(true)
         setStatus(sync.error)
@@ -219,8 +231,8 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
     let batal = false
     ;(async () => {
       const [ps, mt] = await Promise.all([
-        fetchPesertaEkstra(ekstraId, filterKelas, unit),
-        fetchMateriEkstra(ekstraId, filterKelas, unit),
+        fetchPesertaEkstra(ekstraId, kunciFilter, unit),
+        fetchMateriEkstra(ekstraId, kunciFilter, unit),
       ])
       if (batal) return
       if (ps.error) {
@@ -253,7 +265,7 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
     return () => {
       batal = true
     }
-  }, [ekstraId, unit, filterKelas, siswa])
+  }, [ekstraId, unit, kunciFilter, siswa])
 
   useEffect(() => {
     if (!ekstraId || tab !== 'absensi') return
@@ -277,7 +289,7 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
       setGalat(true)
       setStatus(hasil.error)
     } else {
-      const ps = await fetchPesertaEkstra(ekstraId, filterKelas, unit)
+      const ps = await fetchPesertaEkstra(ekstraId, kunciFilter, unit)
       setPeserta(ps.data)
       setStatus(`${s.nama_siswa} terdaftar pada ${kegiatan.nama}.`)
       setGalat(false)
@@ -402,10 +414,11 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
             Filter kelas
             <select
               value={filterKelas}
-              onChange={(e) => setFilterKelas(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+              onChange={(e) => setFilterKelas(kelasTerikatEkstra(currentUser, e.target.value))}
+              disabled={rombelWali.length === 1}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold disabled:bg-slate-100"
             >
-              {OPSI_FILTER_ROMBEL.map((item) => (
+              {opsiFilterRombel.map((item) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
                 </option>
@@ -413,8 +426,11 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
             </select>
             {rombelWali.length > 0 ? (
               <span className="mt-1 block text-[10px] font-semibold text-violet-700">
-                Wali kelas {rombelWali.join(', ')} · filter otomatis jika satu rombel
+                Wali kelas {rombelWali.join(', ')}
+                {rombelWali.length === 1 ? ' · hanya rombel binaan Anda' : ' · pilih rombel binaan'}
               </span>
+            ) : bolehFilterSemuaRombelEkstra(currentUser) ? (
+              <span className="mt-1 block text-[10px] font-semibold text-violet-700">Pantauan kepala sekolah · semua rombel 4A–6D unit aktif</span>
             ) : null}
           </label>
           <label className="text-xs font-bold text-slate-600 sm:col-span-2">
@@ -435,7 +451,7 @@ export function EkstrakurikulerPanel({ currentUser, onBack }: { currentUser?: an
         </div>
         <p className="mt-2 text-[11px] text-slate-500">
           Putra: Sepakbola, Taekwondo, Tahsin, Desain grafis, Kepanduan (wajib). Putri: Tata boga, Desain grafis, Hasta
-          karya, Kepanduan (wajib). {siswa.length} siswa rombel 4A–6D (data tabel `siswa`, filter unit aktif).
+          karya, Kepanduan (wajib). {siswa.length} siswa dimuat untuk rombel {kunciFilter === 'semua' ? '4A–6D' : kunciFilter} (unit aktif).
         </p>
       </section>
 

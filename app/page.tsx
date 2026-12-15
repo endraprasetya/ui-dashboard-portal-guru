@@ -318,7 +318,7 @@ export default function Home() {
           </div>
         </div>
 
-        <PortalGuruNav currentView={currentView} />
+        <PortalGuruNav currentView={currentView} currentUser={currentUser} />
       </header>
 
       {editProfil ? (

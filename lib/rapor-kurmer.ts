@@ -24,7 +24,21 @@ import {
   susunDeskripsiCapaianRaporSiswa,
   type MasterTpBaris,
 } from '@/lib/master-tp-kurmer'
+import {
+  JENIS_ASESMEN_KURMER,
+  periodeKurmer,
+  type JenisAsesmenKurmer,
+  type PeriodeKurmer,
+} from '@/lib/kurmer-asesmen'
+import { sinkronNiyKepsek } from '@/lib/kepala-sekolah'
 import { supabase } from '@/lib/supabase'
+
+export {
+  JENIS_ASESMEN_KURMER,
+  periodeKurmer,
+  type JenisAsesmenKurmer,
+  type PeriodeKurmer,
+}
 
 export {
   DAFTAR_MAPEL_KURMER,
@@ -36,9 +50,6 @@ export {
   type MapelKurmer,
 }
 export type { KelompokMapelKurmer } from '@/lib/kkm-kurmer'
-
-export const JENIS_ASESMEN_KURMER = ['ASTS', 'ASAS'] as const
-export type JenisAsesmenKurmer = (typeof JENIS_ASESMEN_KURMER)[number]
 
 /** Tanggal pengesahan cetak Rapor Kurmer ASAS. Perbarui tiap periode asesmen. */
 export const TANGGAL_PENGESAHAN_RAPOR_KURMER_ASAS = '19 Desember 2026'
@@ -118,12 +129,6 @@ export type SetelanTpKurmer = {
   jumlah_tp: number
 }
 
-export type PeriodeKurmer = {
-  semester: '1' | '2'
-  tahunAjaran: string
-  labelSemester: string
-}
-
 export type FilterKurmer = {
   kelas: string
   kodeMapel: string
@@ -189,18 +194,6 @@ function teks(value: unknown) {
 
 function round1(n: number) {
   return Math.round(n * 10) / 10
-}
-
-export function periodeKurmer(date = new Date()): PeriodeKurmer {
-  const bulan = date.getMonth() + 1
-  const tahun = date.getFullYear()
-  const gasal = bulan >= 7
-  const awal = gasal ? tahun : tahun - 1
-  return {
-    semester: gasal ? '1' : '2',
-    tahunAjaran: `${awal}/${awal + 1}`,
-    labelSemester: gasal ? 'Gasal' : 'Genap',
-  }
 }
 
 export function labelSemesterKurmer(semester: string) {
@@ -975,7 +968,10 @@ export function susunDataCetakDariMemori(
       nama_wali: normalisasiGelarNama(catatan.nama_wali),
       nama_kepsek: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama),
     },
-    kepsek: { nama: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama), niy: kepsek.niy },
+    kepsek: {
+      nama: normalisasiGelarNama(catatan.nama_kepsek || kepsek.nama),
+      niy: sinkronNiyKepsek(catatan.nama_kepsek || kepsek.nama, kepsek.niy),
+    },
     lokasi: lokasi || teks(siswa.unit),
     deskripsi_capaian_otomatis: '',
   }
@@ -1077,7 +1073,7 @@ export async function fetchDataCetakKurmer(
       nama_wali: namaWali,
       nama_kepsek: namaKepsek,
     },
-    kepsek: { nama: namaKepsek, niy: pejabat.kepsek.niy },
+    kepsek: { nama: namaKepsek, niy: sinkronNiyKepsek(namaKepsek, pejabat.kepsek.niy) },
     lokasi: pejabat.lokasi || teks(siswa.unit),
     deskripsi_capaian_otomatis,
   }

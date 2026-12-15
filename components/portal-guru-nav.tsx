@@ -1,6 +1,8 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { bolehAksesMenuEkstrakurikuler } from '@/lib/peta-wali-kelas-pengaduan'
 
 type ItemNav = {
   id: string
@@ -39,18 +41,39 @@ function aktif(item: ItemNav, pathname: string, currentView?: string) {
 export function PortalGuruNav({
   currentView,
   className = '',
+  currentUser,
 }: {
   currentView?: string
   className?: string
+  currentUser?: unknown
 }) {
   const pathname = usePathname()
+  const [sesi, setSesi] = useState<unknown>(currentUser)
+
+  useEffect(() => {
+    if (currentUser !== undefined) {
+      setSesi(currentUser)
+      return
+    }
+    try {
+      const raw = localStorage.getItem('user_session')
+      setSesi(raw ? JSON.parse(raw) : null)
+    } catch {
+      setSesi(null)
+    }
+  }, [currentUser])
+
+  const itemNav = DAFTAR_NAV.filter((item) => {
+    if (item.id !== 'ekstrakurikuler') return true
+    return bolehAksesMenuEkstrakurikuler(sesi)
+  })
 
   return (
     <nav
       className={`mx-auto flex max-w-6xl gap-6 overflow-x-auto border-t border-slate-100 px-4 pt-2 text-xs font-semibold ${className}`}
       aria-label="Navigasi utama Portal Guru"
     >
-      {DAFTAR_NAV.map((item) => {
+      {itemNav.map((item) => {
         const highlight = aktif(item, pathname, currentView)
         const href = item.href || '/'
         return (

@@ -1,9 +1,13 @@
 import { supabase } from '@/lib/supabase'
 import { normalKelas } from '@/lib/qiroah'
 import { isKelasAlumni } from '@/lib/siswa'
-import { JENIS_ASESMEN_KURMER, periodeKurmer, type JenisAsesmenKurmer } from '@/lib/rapor-kurmer'
+import {
+  periodeKurmer,
+  PILIHAN_ASESMEN_RAPOR_KURMER,
+  type JenisAsesmenKurmer,
+} from '@/lib/kurmer-asesmen'
 
-export const PILIHAN_ASESMEN_RAPOR_KURMER = JENIS_ASESMEN_KURMER
+export { PILIHAN_ASESMEN_RAPOR_KURMER }
 
 export type BarisPemantauanRaporKurmer = {
   namaGuru: string

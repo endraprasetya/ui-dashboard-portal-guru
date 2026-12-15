@@ -3,6 +3,7 @@ import {
   labelPembimbingDariRoleDanNama,
   roleDariSesiPengguna,
 } from '@/lib/label-pembimbing'
+import { sinkronNiyKepsek } from '@/lib/kepala-sekolah'
 import { fetchPejabatUntukCetak, type PejabatCetak } from '@/lib/setting-cetak'
 import { namaTampilPembimbingRapor, normalisasiGelarNama } from '@/lib/format-nama-gelar'
 import { resolveIdentitasSiswaCetak, resolveNoAbsenSiswaCetak } from '@/lib/identitas-siswa-cetak'
@@ -537,6 +538,7 @@ export async function fetchCetakRaporTahfidz(idSiswa: string, asesmen?: string):
     kepsek: {
       ...pejabat.kepsek,
       nama: normalisasiGelarNama(pejabat.kepsek.nama),
+      niy: sinkronNiyKepsek(pejabat.kepsek.nama, pejabat.kepsek.niy),
     },
     lokasi: pejabat.lokasi || teks(barisSiswa.unit) || 'Nogosari',
   }

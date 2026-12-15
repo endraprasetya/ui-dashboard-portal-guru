@@ -23,6 +23,7 @@ import {
 import type { DetailTunggakan, PosUang, RekapKeuangan, RekapKelas, RincianTagihan, SiswaTunggakan } from './keuangan-tipe'
 import { overlayDaftarTunggakan, overlayDetailTunggakan, overlayRekapKeuangan, terapkanPembayaranKeDetail } from './kasir-tagihan'
 import { muatPembayaranKasTerverifikasi } from './kasir'
+import { muatRegistriSiswaPindah, siswaPindahDariKeuangan } from '@/lib/siswa-pindah'
 import { BATAS_BULAN_SYARAT_ASAS, evaluasiSyaratAsas, LABEL_BATAS_SYARAT_ASAS, type RekapSyaratAsas } from './syarat-asas'
 import {
   BATAS_BULAN_SPP_PENGAMBILAN_RAPOR,
@@ -534,9 +535,10 @@ export async function muatRekapSyaratAsas(segar = false, unit?: string): Promise
   const peta = sekolah ? simpanan.get(sekolah.id)?.rincian || new Map<string, RincianTagihan[]>() : new Map<string, RincianTagihan[]>()
   const daftar = await muatPembayaranKasTerverifikasi(unit).catch(() => [])
   const kunci = await muatKunciYatim(unit).catch(() => new Set<string>())
+  const registriPindah = await muatRegistriSiswaPindah(unit)
 
   const siswa = rekap.siswa
-    .filter((baris) => baris.aktif)
+    .filter((baris) => baris.aktif && !siswaPindahDariKeuangan(registriPindah, baris))
     .map((baris) => {
       if (baris.yatim || nisTermasukYatim(kunci, baris.nis)) {
         return evaluasiSyaratAsas(baris, [])
@@ -580,9 +582,10 @@ export async function muatRekapPengambilanRaporAsas(segar = false, unit?: string
   const peta = sekolah ? simpanan.get(sekolah.id)?.rincian || new Map<string, RincianTagihan[]>() : new Map<string, RincianTagihan[]>()
   const daftar = await muatPembayaranKasTerverifikasi(unit).catch(() => [])
   const kunci = await muatKunciYatim(unit).catch(() => new Set<string>())
+  const registriPindah = await muatRegistriSiswaPindah(unit)
 
   const siswa = rekap.siswa
-    .filter((baris) => baris.aktif)
+    .filter((baris) => baris.aktif && !siswaPindahDariKeuangan(registriPindah, baris))
     .map((baris) => {
       if (baris.yatim || nisTermasukYatim(kunci, baris.nis)) {
         return evaluasiSyaratPengambilanRaporAsas(baris, [])

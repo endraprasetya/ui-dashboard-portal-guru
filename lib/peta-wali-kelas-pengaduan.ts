@@ -1,3 +1,5 @@
+import { opsiFilterRombelEkstra, ROMBEL_EKSTRA_4_6 } from '@/lib/ekstrakurikuler'
+import { adalahKepalaSekolah } from '@/lib/kepala-sekolah'
 import { normalKelas, namaPengujiCocok, teacherDisplayName } from '@/lib/qiroah'
 
 /** Pemetaan resmi wali kelas 1A–6D (tanpa mengubah `role` di tabel user). */
@@ -199,7 +201,56 @@ export function kelasBinaanWaliKelasEkstra(user?: unknown): string[] {
 /** Rombel awal filter ekstra: wali kelas 4A–6D jika terpetakan, selain itu `semua`. */
 export function rombelEkstraDefaultUntukGuru(user?: unknown): string {
   const binaan = kelasBinaanWaliKelasEkstra(user)
-  if (binaan.length === 1) return binaan[0]
-  if (binaan.length > 1) return binaan[0]
+  if (binaan.length >= 1) return binaan[0]
+  if (adalahKepalaSekolah(user as { role?: string })) return 'semua'
   return 'semua'
+}
+
+/** Menu/halaman ekstrakurikuler: wali kelas 4A–6D atau kepala sekolah (pantau lintas rombel). */
+export function bolehAksesMenuEkstrakurikuler(user?: unknown) {
+  return kelasBinaanWaliKelasEkstra(user).length > 0 || adalahKepalaSekolah(user as { role?: string })
+}
+
+export function bolehFilterSemuaRombelEkstra(user?: unknown) {
+  return adalahKepalaSekolah(user as { role?: string })
+}
+
+/** Opsi dropdown filter rombel di UI ekstra. */
+export function opsiFilterRombelUntukGuru(user?: unknown) {
+  const binaan = kelasBinaanWaliKelasEkstra(user)
+  if (bolehFilterSemuaRombelEkstra(user)) return opsiFilterRombelEkstra()
+  if (binaan.length > 0) return binaan.map((r) => ({ value: r, label: r }))
+  return []
+}
+
+/** Kunci filter efektif (wali tidak boleh `semua` / rombel orang lain). */
+export function kelasTerikatEkstra(user?: unknown, filter?: string) {
+  const binaan = kelasBinaanWaliKelasEkstra(user).map((k) => normalKelas(k))
+  const f = normalKelas(String(filter || ''))
+  if (binaan.length === 1) return binaan[0]
+  if (binaan.length > 1) return binaan.includes(f) ? f : binaan[0]
+  if (bolehFilterSemuaRombelEkstra(user)) return filter || 'semua'
+  return 'semua'
+}
+
+/** Daftar rombel untuk query Supabase (hemat egress). */
+export function rombelQueryEkstra(user?: unknown, filterKelas?: string): string[] {
+  const terikat = kelasTerikatEkstra(user, filterKelas)
+  if (terikat !== 'semua') return [terikat]
+  if (bolehFilterSemuaRombelEkstra(user)) {
+    if (/^\d$/.test(String(filterKelas || ''))) {
+      const jenjang = Number(filterKelas)
+      return ROMBEL_EKSTRA_4_6.filter((r) => jenjangDariRombel(r) === jenjang)
+    }
+    if (filterKelas && filterKelas !== 'semua') {
+      const k = normalKelas(filterKelas)
+      return ROMBEL_EKSTRA_4_6.includes(k as (typeof ROMBEL_EKSTRA_4_6)[number]) ? [k] : [...ROMBEL_EKSTRA_4_6]
+    }
+    return [...ROMBEL_EKSTRA_4_6]
+  }
+  return []
+}
+
+function jenjangDariRombel(rombel: string) {
+  return parseInt(normalKelas(rombel).replace(/\D/g, ''), 10) || 0
 }

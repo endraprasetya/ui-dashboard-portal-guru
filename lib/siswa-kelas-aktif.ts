@@ -1,4 +1,5 @@
 import { normalKelas } from '@/lib/qiroah'
+import { cocokSiswaPindah, registriStatisSiswaPindah } from '@/lib/siswa-pindah'
 import { URUTAN_ABSEN_PUTRA, type EntriAbsenResmi } from '@/lib/urutan-absen-kelas-data'
 
 export type BarisSiswaMin = {
@@ -234,18 +235,6 @@ const URUTAN_ABSEN_PUTRI: Record<string, readonly string[]> = {
   ],
 }
 
-const NIS_MURID_PINDAH = new Set(['1831', '1891'])
-
-const NAMA_MURID_PINDAH = new Set(
-  [
-    'MUTHOHIROTUN RINDANG WARDANI',
-    'Almayra Rusdiana Padma Winata',
-    'Firzanah Aira Aathifah',
-    'Khumaira Wardatu Shaliha',
-    'Afif Abqari Rajendra',
-  ].map((nama) => normalNamaCocok(nama)),
-)
-
 /** Gabungan nama per kelas (kompatibilitas ekspor). */
 export const URUTAN_ABSEN_RESMI: Record<string, readonly string[]> = {
   ...URUTAN_ABSEN_PUTRI,
@@ -310,35 +299,13 @@ export function nisDariBaris(row?: BarisSiswaMin | null) {
   return String(row?.id_siswa ?? '').trim()
 }
 
-function teksStatusPindah(row: BarisSiswaMin) {
-  return [row.status, row.keterangan, row.catatan, row.nama_siswa]
-    .map((item) => String(item || ''))
-    .join(' ')
-}
-
 export function adalahMuridPindah(row?: BarisSiswaMin | null) {
   if (!row) return false
-  const nis = nisDariBaris(row)
-  if (nis && NIS_MURID_PINDAH.has(nis)) return true
-  const nama = normalNamaCocok(row.nama_siswa)
-  if (nama && NAMA_MURID_PINDAH.has(nama)) return true
-  for (const dikenal of NAMA_MURID_PINDAH) {
-    if (namaSamaUrutanResmi(nama, dikenal)) return true
-  }
-  if (/\bpindah\b/i.test(teksStatusPindah(row))) {
-    const namaUpper = String(row.nama_siswa || '').toUpperCase()
-    if (
-      namaUpper.includes('MUTHOHIROTUN') ||
-      namaUpper.includes('ALMAYRA') ||
-      namaUpper.includes('FIRZANAH') ||
-      namaUpper.includes('KHUMAIRA') ||
-      namaUpper.includes('AFIF ABQARI')
-    ) {
-      return true
-    }
-  }
-  if (nis === '1891' && normalNamaCocok(row.nama_siswa) === 'muhammad') return true
-  return false
+  return cocokSiswaPindah(
+    registriStatisSiswaPindah(),
+    { nis: nisDariBaris(row), nama: row.nama_siswa, kelas: row.kelas, unit: row.unit },
+    row,
+  )
 }
 
 export function saringMuridAktif<T extends BarisSiswaMin>(daftar: T[], tampilkanMuridPindah = false): T[] {

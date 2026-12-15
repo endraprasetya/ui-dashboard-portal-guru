@@ -54,6 +54,21 @@ export const KEPALA_SEKOLAH = {
   niy: '19780520201307208',
 }
 
+function kunciNamaKepsek(nama: string) {
+  return String(nama || '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+}
+
+/** NIY resmi kepala sekolah untuk cetak/pratinjau (termasuk koreksi nilai lama di DB). */
+export function sinkronNiyKepsek(nama: string, niy: string) {
+  const kunci = kunciNamaKepsek(nama)
+  if (kunci.includes('srisunarkoutomo')) return KEPALA_SEKOLAH.niy
+  const digit = String(niy || '').replace(/\s/g, '')
+  if (/^1978052020130?208$/.test(digit)) return KEPALA_SEKOLAH.niy
+  return String(niy || '').trim()
+}
+
 export function teksPeran(role?: string | null) {
   return String(role || '').trim().toLowerCase()
 }
