@@ -184,6 +184,44 @@ export function pengajuanPengambilanRaporAsas(item: Pick<PengajuanKeringanan, 'j
   return /pengambilan\s+rapor/i.test(String(item.jenisKegiatan || ''))
 }
 
+/** Daftar kanonik jenis kegiatan (selaras Portal Wali & data historis). */
+export const JENIS_KEGIATAN_PENGAJUAN = [
+  'ASTS I',
+  'Pengambilan rapor ASTS I',
+  'ASAS',
+  'Pengambilan rapor ASAS',
+  'ASTS II',
+  'Pengambilan rapor ASTS II',
+  'ASAT',
+  'Pengambilan rapor ASAT',
+] as const
+
+export function normalKunciJenisKegiatan(jenis?: string | null) {
+  let teks = String(jenis || '').trim().toLowerCase()
+  teks = teks.replace(/^mengikuti\s+/, '')
+  return teks
+}
+
+/** Filter dropdown kegiatan: cocokkan nilai mentah DB dengan opsi kanonik (mis. `ASAS` ↔ `Mengikuti ASAS`). */
+export function jenisKegiatanCocokFilter(jenisData: string, filterNilai: string) {
+  if (!filterNilai || filterNilai === 'semua') return true
+  return normalKunciJenisKegiatan(jenisData) === normalKunciJenisKegiatan(filterNilai)
+}
+
+export function opsiFilterKegiatanDariData(items: PengajuanKeringanan[]) {
+  const kanonKunci = new Set(JENIS_KEGIATAN_PENGAJUAN.map((nama) => normalKunciJenisKegiatan(nama)))
+  const tambahan = new Set<string>()
+  for (const item of items) {
+    const mentah = item.jenisKegiatan.trim()
+    if (!mentah || kanonKunci.has(normalKunciJenisKegiatan(mentah))) continue
+    tambahan.add(mentah)
+  }
+  return [
+    ...JENIS_KEGIATAN_PENGAJUAN,
+    ...[...tambahan].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
+  ]
+}
+
 export function labelJenisKegiatanPengajuan(jenis?: string | null) {
   const teks = String(jenis || '').trim()
   if (!teks) return ''

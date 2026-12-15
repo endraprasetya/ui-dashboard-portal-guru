@@ -5,9 +5,11 @@ import { RefreshCw, ScrollText } from 'lucide-react'
 import { SuratRekomendasiKeringanan } from '@/components/kepsek/surat-rekomendasi-keringanan'
 import {
   formatWaktuKeringanan,
+  jenisKegiatanCocokFilter,
   labelJenisKegiatanPengajuan,
   labelStatusPengajuanKeringanan,
   muatPengajuanUnit,
+  opsiFilterKegiatanDariData,
   pengajuanIsianFormWaliAd,
   pengajuanPengambilanRaporAsas,
   putuskanPengajuan,
@@ -120,6 +122,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
   const [galat, setGalat] = useState('')
   const [saring, setSaring] = useState<'semua' | StatusPengajuanKeringanan>('semua')
   const [kelas, setKelas] = useState('semua')
+  const [kegiatan, setKegiatan] = useState('semua')
   const [pengajuanLengkap, setPengajuanLengkap] = useState(false)
   const [aksi, setAksi] = useState<{ id: string; jenis: 'setuju' | 'tolak' } | null>(null)
   const [catatan, setCatatan] = useState('')
@@ -146,6 +149,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
 
   useEffect(() => {
     setKelas('semua')
+    setKegiatan('semua')
     muat()
     const pengulangan = window.setInterval(() => muat(true), 20000)
     return () => window.clearInterval(pengulangan)
@@ -161,25 +165,32 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
     return data.filter((item) => item.kelas.trim() === kelas)
   }, [data, kelas])
 
+  const daftarKegiatan = useMemo(() => opsiFilterKegiatanDariData(data), [data])
+
+  const menurutKegiatan = useMemo(() => {
+    if (kegiatan === 'semua') return menurutKelas
+    return menurutKelas.filter((item) => jenisKegiatanCocokFilter(item.jenisKegiatan, kegiatan))
+  }, [menurutKelas, kegiatan])
+
   const tampil = useMemo(() => {
-    return menurutKelas
+    return menurutKegiatan
       .filter((item) => saring === 'semua' || item.statusPersetujuan === saring)
       .slice()
       .sort((a, b) => b.dibuatPada.localeCompare(a.dibuatPada))
-  }, [menurutKelas, saring])
+  }, [menurutKegiatan, saring])
   const BATAS_PENGAJUAN = 10
   const daftarTabel = pengajuanLengkap ? tampil : tampil.slice(0, BATAS_PENGAJUAN)
 
   const ringkas = useMemo(() => {
     const hitung = (status: StatusPengajuanKeringanan) =>
-      menurutKelas.filter((item) => item.statusPersetujuan === status).length
+      menurutKegiatan.filter((item) => item.statusPersetujuan === status).length
     return {
-      total: menurutKelas.length,
+      total: menurutKegiatan.length,
       pending: hitung('menunggu_persetujuan'),
       disetujui: hitung('disetujui'),
       ditolak: hitung('ditolak'),
     }
-  }, [menurutKelas])
+  }, [menurutKegiatan])
 
   const putuskan = async (item: PengajuanKeringanan, status: 'disetujui' | 'ditolak') => {
     setMenyimpan(true)
@@ -207,8 +218,10 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
               <h2 className="text-sm font-extrabold">Pengajuan Mengikuti Kegiatan Sekolah</h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Total {ringkas.total} pengajuan{kelas === 'semua' ? '' : ` kelas ${kelas}`} ({ringkas.pending} pending,{' '}
-              {ringkas.disetujui} disetujui, {ringkas.ditolak} ditolak)
+              Total {ringkas.total} pengajuan
+              {kelas === 'semua' ? '' : ` kelas ${kelas}`}
+              {kegiatan === 'semua' ? '' : ` · ${labelJenisKegiatanPengajuan(kegiatan) || kegiatan}`} ({ringkas.pending}{' '}
+              pending, {ringkas.disetujui} disetujui, {ringkas.ditolak} ditolak)
             </p>
           </div>
           <button
@@ -226,13 +239,34 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
             Kelas
             <select
               value={kelas}
-              onChange={(event) => setKelas(event.target.value)}
+              onChange={(event) => {
+                setKelas(event.target.value)
+                setPengajuanLengkap(false)
+              }}
               className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-sky-950"
             >
               <option value="semua">Semua Kelas</option>
               {daftarKelas.map((nama) => (
                 <option key={nama} value={nama}>
                   {nama}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
+            Kegiatan
+            <select
+              value={kegiatan}
+              onChange={(event) => {
+                setKegiatan(event.target.value)
+                setPengajuanLengkap(false)
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-sky-950"
+            >
+              <option value="semua">Semua</option>
+              {daftarKegiatan.map((nama) => (
+                <option key={nama} value={nama}>
+                  {labelJenisKegiatanPengajuan(nama) || nama}
                 </option>
               ))}
             </select>
