@@ -1,13 +1,83 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Copy, Download, Printer, Search } from 'lucide-react'
 import { ModalKerangka } from '@/components/kepsek/modal-kerangka'
 import {
   csvFollowUpPengajuan,
+  namaBerkasCetakFollowUp,
   teksRingkasanFollowUp,
+  tanggalDdMmYyyyJakarta,
   type BarisFollowUpPengajuanKegiatan,
 } from '@/lib/kepsek-follow-up-pengajuan-kegiatan'
+
+const GAYA_CETAK_FOLLOW_UP = `
+@media print {
+  html, body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  /* Hanya overlay yang di-portal ke <body> yang boleh tampil (anak #__next ikut hilang). */
+  body > *:not(.overlay-follow-up-cetak) {
+    display: none !important;
+  }
+  .overlay-follow-up-cetak {
+    position: static !important;
+    display: block !important;
+    inset: auto !important;
+    grid-template: none !important;
+    place-items: unset !important;
+    background: #fff !important;
+    padding: 8mm !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    width: 100% !important;
+    z-index: auto !important;
+  }
+  .follow-up-cetak-dialog {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .follow-up-cetak-isi {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .follow-up-tabel-wrap {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .no-print,
+  .print\\:hidden {
+    display: none !important;
+  }
+  .follow-up-tabel-cetak thead {
+    display: table-header-group;
+  }
+  .follow-up-tabel-cetak tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .follow-up-tabel-cetak {
+    width: 100%;
+    font-size: 10pt;
+  }
+  .follow-up-judul-cetak {
+    display: block !important;
+  }
+}
+`
 
 function rupiah(nilai: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai)
@@ -24,16 +94,16 @@ function TabelFollowUp({
 }) {
   const latar = warna === 'amber' ? 'bg-amber-50 text-amber-950' : 'bg-yellow-50 text-yellow-950'
   return (
-    <RemoteSection id={judul}>
-      <h3 className={`rounded-xl px-3 py-2 text-xs font-extrabold ${latar}`}>
+    <section aria-labelledby={judul}>
+      <h3 className={`rounded-xl px-3 py-2 text-xs font-extrabold print:rounded-none print:border-b print:border-slate-300 print:bg-white print:py-3 print:text-sm ${latar}`}>
         {judul} ({daftar.length})
       </h3>
       {daftar.length === 0 ? (
         <p className="mt-2 text-xs text-slate-500">Tidak ada siswa pada kategori ini.</p>
       ) : (
-        <div className="mt-2 overflow-x-auto rounded-xl border border-slate-200">
-          <table className="min-w-[720px] w-full text-left text-[11px]">
-            <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+        <div className="follow-up-tabel-wrap mt-2 overflow-x-auto rounded-xl border border-slate-200 print:mt-3 print:overflow-visible print:rounded-none print:border-0">
+          <table className="follow-up-tabel-cetak min-w-[720px] w-full text-left text-[11px]">
+            <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 print:bg-white">
               <tr>
                 <th className="px-2 py-2 font-bold">Nama</th>
                 <th className="px-2 py-2 font-bold">NIS</th>
@@ -52,9 +122,13 @@ function TabelFollowUp({
                   <td className="px-2 py-2 font-bold text-amber-900">{rupiah(baris.tunggakan)}</td>
                   <td className="px-2 py-2">
                     {baris.statusPengajuan === 'belum_mengajukan' ? (
-                      <span className="rounded-full bg-amber-200 px-2 py-0.5 font-bold text-amber-950">Belum mengajukan</span>
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 font-bold text-amber-950 print:rounded-none print:bg-transparent print:px-0">
+                        Belum mengajukan
+                      </span>
                     ) : (
-                      <span className="rounded-full bg-yellow-300 px-2 py-0.5 font-bold text-yellow-950">Menunggu persetujuan</span>
+                      <span className="rounded-full bg-yellow-300 px-2 py-0.5 font-bold text-yellow-950 print:rounded-none print:bg-transparent print:px-0">
+                        Menunggu persetujuan
+                      </span>
                     )}
                   </td>
                   <td className="px-2 py-2 text-slate-700">
@@ -72,12 +146,8 @@ function TabelFollowUp({
           </table>
         </div>
       )}
-    </RemoteSection>
+    </section>
   )
-}
-
-function RemoteSection({ id, children }: { id: string; children: React.ReactNode }) {
-  return <section aria-labelledby={id}>{children}</section>
 }
 
 export function ModalFollowUpPengajuanKegiatan({
@@ -121,8 +191,17 @@ export function ModalFollowUpPengajuanKegiatan({
 
   const belumTampil = useMemo(() => saring(belumMengajukan), [belumMengajukan, cari, kelasModal])
   const menungguTampil = useMemo(() => saring(menungguPersetujuan), [menungguPersetujuan, cari, kelasModal])
+  const [portalSiap, setPortalSiap] = useState(false)
 
-  if (!buka) return null
+  useEffect(() => {
+    setPortalSiap(true)
+  }, [])
+
+  if (!buka || !portalSiap) return null
+
+  const totalTampil = belumTampil.length + menungguTampil.length
+  const tanggalCetak = tanggalDdMmYyyyJakarta()
+  const judulLaporanCetak = namaBerkasCetakFollowUp(labelKegiatan)
 
   const salinRingkasan = async () => {
     const teks = teksRingkasanFollowUp(labelKegiatan, belumTampil, menungguTampil)
@@ -139,27 +218,51 @@ export function ModalFollowUpPengajuanKegiatan({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `follow-up-pengajuan-${unit.replace(/\s+/g, '-').toLowerCase()}.csv`
+    a.download = `${judulLaporanCetak}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
 
-  const cetak = () => window.print()
+  const cetak = () => {
+    const judulSemula = document.title
+    document.title = judulLaporanCetak
+    const kembalikanJudul = () => {
+      document.title = judulSemula
+      window.removeEventListener('afterprint', kembalikanJudul)
+    }
+    window.addEventListener('afterprint', kembalikanJudul)
+    window.print()
+    window.setTimeout(kembalikanJudul, 2000)
+  }
 
   const total = belumMengajukan.length + menungguPersetujuan.length
 
-  return (
-    <ModalKerangka
-      lapisan="z-[70]"
-      lebar="max-w-5xl"
-      judul="Daftar follow-up wali murid"
-      keterangan={`${labelKegiatan} · unit ${unit} · ${total} siswa ber-tagihan perlu tindak lanjut`}
-      onTutup={onTutup}
-    >
-      <div id="follow-up-pengajuan-cetak" className="space-y-4 print:text-[11px]">
-        {memuatTunggakan ? <p className="text-xs text-slate-500">Memuat data tunggakan unit...</p> : null}
+  return createPortal(
+    <>
+      <style dangerouslySetInnerHTML={{ __html: GAYA_CETAK_FOLLOW_UP }} />
+      <ModalKerangka
+        cetakPenuh
+        lapisan="z-[70]"
+        lebar="max-w-5xl"
+        judul="Daftar follow-up wali murid"
+        keterangan={`${labelKegiatan} · unit ${unit} · ${total} siswa ber-tagihan perlu tindak lanjut`}
+        onTutup={onTutup}
+      >
+        <div id="follow-up-pengajuan-cetak" className="space-y-4 print:space-y-6 print:text-[11px]">
+        <header className="follow-up-judul-cetak mb-0 hidden border-b border-slate-300 pb-3 print:mb-4 print:block">
+          <h1 className="text-base font-extrabold text-slate-900">{judulLaporanCetak.replace(/_/g, ' ')}</h1>
+          <p className="mt-1 text-xs text-slate-700">
+            {labelKegiatan} · Unit {unit} · Tanggal cetak {tanggalCetak.slice(0, 2)}/{tanggalCetak.slice(2, 4)}/
+            {tanggalCetak.slice(4)}
+          </p>
+          <p className="mt-1 text-xs font-bold text-slate-800">
+            Total {totalTampil} siswa ({belumTampil.length} belum mengajukan, {menungguTampil.length} menunggu persetujuan)
+          </p>
+        </header>
+
+        {memuatTunggakan ? <p className="text-xs text-slate-500 print:hidden">Memuat data tunggakan unit...</p> : null}
         {galatTunggakan ? (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{galatTunggakan}</p>
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 print:hidden">{galatTunggakan}</p>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -171,7 +274,7 @@ export function ModalFollowUpPengajuanKegiatan({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <label className="flex flex-1 min-w-[12rem] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+          <label className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
             <Search className="size-3.5 shrink-0 text-slate-400" />
             <input
               value={cari}
@@ -228,7 +331,9 @@ export function ModalFollowUpPengajuanKegiatan({
           warna="yellow"
           daftar={menungguTampil}
         />
-      </div>
-    </ModalKerangka>
+        </div>
+      </ModalKerangka>
+    </>,
+    document.body,
   )
 }

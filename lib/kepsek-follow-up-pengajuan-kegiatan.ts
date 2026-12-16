@@ -143,6 +143,35 @@ export function teksRingkasanFollowUp(
   ].join('\n')
 }
 
+export function slugKegiatanUntukBerkasCetak(labelKegiatan: string) {
+  const bersih = String(labelKegiatan || '')
+    .replace(/^Mengikuti\s+/i, '')
+    .trim()
+  const rapor = /^Pengambilan\s+rapor\s+(.+)$/i.exec(bersih)
+  if (rapor) {
+    const kode = rapor[1].trim().replace(/\s+/g, '_').replace(/[^\w_]/gi, '')
+    return `rapor_${kode}`
+  }
+  return bersih.replace(/\s+/g, '_').replace(/[^\w_]/gi, '') || 'kegiatan'
+}
+
+export function tanggalDdMmYyyyJakarta(tanggal = new Date()) {
+  const teks = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(tanggal)
+  const [hari, bulan, tahun] = teks.split('/')
+  return `${hari}${bulan}${tahun}`
+}
+
+/** Nama default berkas PDF: `data_siswa_tunggakan_rapor_ASAS_ddmmyyyy`. */
+export function namaBerkasCetakFollowUp(labelKegiatan: string, tanggal = new Date()) {
+  const slug = slugKegiatanUntukBerkasCetak(labelKegiatan)
+  return `data_siswa_tunggakan_${slug}_${tanggalDdMmYyyyJakarta(tanggal)}`
+}
+
 export function csvFollowUpPengajuan(
   belumMengajukan: BarisFollowUpPengajuanKegiatan[],
   menungguPersetujuan: BarisFollowUpPengajuanKegiatan[],
