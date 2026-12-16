@@ -6,6 +6,22 @@ import {
   type PengajuanKeringanan,
 } from '@/lib/pengajuan-keringanan'
 
+/** Kegiatan follow-up yang memakai syarat pengambilan rapor ASAS (bukan total tunggakan mentah). */
+export function followUpMemakaiSyaratPengambilanRaporAsas(kegiatan: string) {
+  return jenisKegiatanCocokFilter(kegiatan, 'Pengambilan rapor ASAS')
+}
+
+function siswaSudahLunasSyaratPengambilanRapor(
+  nis: string,
+  peta?: ReadonlyMap<string, boolean> | null,
+) {
+  if (!peta || peta.size === 0) return false
+  const digit = kunciNis(nis)
+  if (peta.get(digit) === true) return true
+  if (peta.get(String(nis || '').trim()) === true) return true
+  return false
+}
+
 export const KEGIATAN_FOLLOW_UP_DEFAULT = 'Pengambilan rapor ASAS' as const
 
 export type BarisFollowUpPengajuanKegiatan = {
@@ -88,9 +104,12 @@ export function susunFollowUpPengajuanKegiatan(input: {
   pengajuan: PengajuanKeringanan[]
   kelas: string
   kegiatan: string
+  /** NIS → sudah memenuhi syarat pengambilan rapor ASAS (dari rekap rincian AMPSS). */
+  lunasPengambilanRaporAsas?: ReadonlyMap<string, boolean> | null
 }) {
   const jenis = kegiatanFollowUpEfektif(input.kegiatan)
   const labelKegiatan = labelJenisKegiatanPengajuan(jenis) || jenis
+  const pakaiSyaratRapor = followUpMemakaiSyaratPengambilanRaporAsas(jenis)
   let siswa = siswaBerTagihan(input.siswaMenunggak)
   if (input.kelas !== 'semua') {
     const kelas = input.kelas.trim()
@@ -102,6 +121,9 @@ export function susunFollowUpPengajuanKegiatan(input: {
   const menungguPersetujuan: BarisFollowUpPengajuanKegiatan[] = []
 
   for (const baris of siswa) {
+    if (pakaiSyaratRapor && siswaSudahLunasSyaratPengambilanRapor(baris.nis, input.lunasPengambilanRaporAsas)) {
+      continue
+    }
     const kunci = kunciNis(baris.nis)
     const riwayat = (peta.get(kunci) || []).filter((p) => nisPengajuanSama(p.nis, baris.nis))
     const terkait = pengajuanUntukKegiatan(riwayat, jenis)

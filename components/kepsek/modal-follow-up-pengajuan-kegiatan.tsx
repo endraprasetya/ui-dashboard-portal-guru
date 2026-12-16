@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Copy, Download, Printer, Search } from 'lucide-react'
 import { ModalKerangka } from '@/components/kepsek/modal-kerangka'
+import { labelTapel } from '@/lib/ampss-urai'
+import type { DetailTunggakan } from '@/lib/keuangan-tipe'
+import { headerSesiPortal } from '@/lib/sesi-portal'
 import {
   csvFollowUpPengajuan,
   namaBerkasCetakFollowUp,
@@ -83,14 +86,21 @@ function rupiah(nilai: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai)
 }
 
+function labelStatusPengajuanBaris(status: BarisFollowUpPengajuanKegiatan['statusPengajuan']) {
+  if (status === 'menunggu_persetujuan') return 'Menunggu persetujuan'
+  return 'Belum mengajukan'
+}
+
 function TabelFollowUp({
   judul,
   warna,
   daftar,
+  onRincian,
 }: {
   judul: string
   warna: 'amber' | 'yellow'
   daftar: BarisFollowUpPengajuanKegiatan[]
+  onRincian: (baris: BarisFollowUpPengajuanKegiatan) => void
 }) {
   const latar = warna === 'amber' ? 'bg-amber-50 text-amber-950' : 'bg-yellow-50 text-yellow-950'
   return (
@@ -119,7 +129,18 @@ function TabelFollowUp({
                   <td className="px-2 py-2 font-bold text-slate-900">{baris.nama}</td>
                   <td className="px-2 py-2 text-slate-700">{baris.nis}</td>
                   <td className="px-2 py-2">{baris.kelas || '—'}</td>
-                  <td className="px-2 py-2 font-bold text-amber-900">{rupiah(baris.tunggakan)}</td>
+                  <td className="px-2 py-2 font-bold text-amber-900">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{rupiah(baris.tunggakan)}</span>
+                      <button
+                        type="button"
+                        onClick={() => onRincian(baris)}
+                        className="print:hidden rounded-md border border-sky-300 bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-900 hover:bg-sky-50"
+                      >
+                        Rincian
+                      </button>
+                    </div>
+                  </td>
                   <td className="px-2 py-2">
                     {baris.statusPengajuan === 'belum_mengajukan' ? (
                       <span className="rounded-full bg-amber-200 px-2 py-0.5 font-bold text-amber-950 print:rounded-none print:bg-transparent print:px-0">
@@ -171,6 +192,26 @@ export function ModalFollowUpPengajuanKegiatan({
 }) {
   const [cari, setCari] = useState('')
   const [kelasModal, setKelasModal] = useState('semua')
+  const [portalSiap, setPortalSiap] = useState(false)
+  const [barisRincian, setBarisRincian] = useState<BarisFollowUpPengajuanKegiatan | null>(null)
+  const [detailTunggakan, setDetailTunggakan] = useState<DetailTunggakan | null>(null)
+  const [detailMuat, setDetailMuat] = useState(false)
+  const [detailGalat, setDetailGalat] = useState('')
+  const tiketDetail = useRef(0)
+
+  useEffect(() => {
+    setPortalSiap(true)
+  }, [])
+
+  useEffect(() => {
+    if (!buka) {
+      tiketDetail.current += 1
+      setBarisRincian(null)
+      setDetailTunggakan(null)
+      setDetailGalat('')
+      setDetailMuat(false)
+    }
+  }, [buka])
 
   const daftarKelas = useMemo(() => {
     const gabung = [...belumMengajukan, ...menungguPersetujuan]
@@ -191,11 +232,40 @@ export function ModalFollowUpPengajuanKegiatan({
 
   const belumTampil = useMemo(() => saring(belumMengajukan), [belumMengajukan, cari, kelasModal])
   const menungguTampil = useMemo(() => saring(menungguPersetujuan), [menungguPersetujuan, cari, kelasModal])
-  const [portalSiap, setPortalSiap] = useState(false)
 
-  useEffect(() => {
-    setPortalSiap(true)
-  }, [])
+  const bukaRincian = (baris: BarisFollowUpPengajuanKegiatan) => {
+    const tiket = ++tiketDetail.current
+    setBarisRincian(baris)
+    setDetailTunggakan(null)
+    setDetailGalat('')
+    setDetailMuat(true)
+    const params = new URLSearchParams({ unit })
+    fetch(`/api/kepsek/keuangan/${encodeURIComponent(baris.nis)}?${params}`, {
+      headers: headerSesiPortal(),
+      cache: 'no-store',
+    })
+      .then(async (respon) => {
+        const json = (await respon.json()) as DetailTunggakan & { pesan?: string }
+        if (!respon.ok) throw new Error(json.pesan || 'Rincian tagihan belum dapat dimuat.')
+        if (tiketDetail.current === tiket) setDetailTunggakan(json)
+      })
+      .catch((error: Error) => {
+        if (tiketDetail.current === tiket) {
+          setDetailGalat(error.message || 'Rincian tagihan belum dapat dimuat.')
+        }
+      })
+      .finally(() => {
+        if (tiketDetail.current === tiket) setDetailMuat(false)
+      })
+  }
+
+  const tutupRincian = () => {
+    tiketDetail.current += 1
+    setBarisRincian(null)
+    setDetailTunggakan(null)
+    setDetailGalat('')
+    setDetailMuat(false)
+  }
 
   if (!buka || !portalSiap) return null
 
@@ -325,14 +395,79 @@ export function ModalFollowUpPengajuanKegiatan({
           judul="Siswa ber-tagihan — belum mengajukan rekomendasi"
           warna="amber"
           daftar={belumTampil}
+          onRincian={bukaRincian}
         />
         <TabelFollowUp
           judul="Siswa ber-tagihan — sudah mengajukan, menunggu persetujuan"
           warna="yellow"
           daftar={menungguTampil}
+          onRincian={bukaRincian}
         />
         </div>
       </ModalKerangka>
+
+      {barisRincian ? (
+        <ModalKerangka
+          lapisan="z-[80]"
+          lebar="max-w-2xl"
+          judul="Rincian tunggakan"
+          keterangan={
+            barisRincian
+              ? `${barisRincian.nama} · NIS ${barisRincian.nis} · Kelas ${barisRincian.kelas || '—'} · Unit ${unit} · ${labelStatusPengajuanBaris(barisRincian.statusPengajuan)}`
+              : undefined
+          }
+          onTutup={tutupRincian}
+        >
+          {detailMuat ? <p className="text-sm text-slate-500">Menyiapkan rincian tagihan...</p> : null}
+          {detailGalat ? <p className="text-sm text-red-700">{detailGalat}</p> : null}
+          {detailTunggakan && !detailMuat ? (
+            <>
+              {detailTunggakan.yatim ? (
+                <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                  Ditanggung Yayasan. Subsidi {rupiah(detailTunggakan.subsidi || 0)}.
+                </p>
+              ) : null}
+              {detailTunggakan.rincian.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  Tidak ada pos tagihan terbuka di rincian. Total rekap: {rupiah(detailTunggakan.tunggakan)}.
+                </p>
+              ) : (
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-600">
+                      <th className="border-b p-2">Tahun</th>
+                      <th className="border-b p-2">Tagihan</th>
+                      <th className="border-b p-2 text-end">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailTunggakan.rincian
+                      .filter((item) => item.jumlah > 0)
+                      .map((item, indeks) => (
+                        <tr key={`${item.tapel}-${item.kode}-${item.jumlah}-${indeks}`}>
+                          <td className="border-b p-2">{labelTapel(item.tapel)}</td>
+                          <td className="border-b p-2">
+                            <p>{item.item}</p>
+                            {item.kode ? <p className="text-[10px] text-slate-500">{item.kode}</p> : null}
+                          </td>
+                          <td className="border-b p-2 text-end font-bold">{rupiah(item.jumlah)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2} className="p-2 font-extrabold">
+                        Total tunggakan
+                      </td>
+                      <td className="p-2 text-end font-extrabold text-amber-900">{rupiah(detailTunggakan.tunggakan)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              )}
+            </>
+          ) : null}
+        </ModalKerangka>
+      ) : null}
     </>,
     document.body,
   )

@@ -197,7 +197,8 @@ export function evaluasiSyaratAsas(
     if (kelas1) {
       const jenis = jenisRombelAsas(siswa.kelas)
       const batas = jenis === 'Putri' ? BATAS_TUNGGAKAN_PSB_KELAS_1_PUTRI : BATAS_TUNGGAKAN_PSB_KELAS_1_PUTRA
-      if (sisa > batas) itemBelum.push(TEKS_SYARAT_PSB_KELAS_1)
+      // Kelas 1: lolos bila sisa PSB < batas (putra < 2.312.000, putri < 2.400.000).
+      if (sisa >= batas) itemBelum.push(TEKS_SYARAT_PSB_KELAS_1)
     } else if (sisa > 0) {
       itemBelum.push('PSB belum lunas')
     }

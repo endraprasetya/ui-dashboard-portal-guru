@@ -134,6 +134,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
   const [surat, setSurat] = useState<PengajuanKeringanan | null>(null)
   const [nisRiwayat, setNisRiwayat] = useState<string | null>(null)
   const [siswaTagihan, setSiswaTagihan] = useState<SiswaTunggakan[]>([])
+  const [lunasPengambilanRaporAsas, setLunasPengambilanRaporAsas] = useState<Map<string, boolean>>(new Map())
   const [galatTunggakan, setGalatTunggakan] = useState('')
   const [memuatTunggakan, setMemuatTunggakan] = useState(false)
   const [modalFollowUp, setModalFollowUp] = useState(false)
@@ -146,14 +147,32 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
     setMemuatTunggakan(true)
     setGalatTunggakan('')
     const params = new URLSearchParams({ unit })
-    return fetch(`/api/kepsek/keuangan?${params}`, { headers: headerSesiPortal(), cache: 'no-store' })
-      .then(async (respon) => {
-        const json = (await respon.json()) as { pesan?: string; siswa?: SiswaTunggakan[] }
-        if (!respon.ok) throw new Error(json.pesan || 'Data tunggakan belum dapat dimuat.')
-        setSiswaTagihan(Array.isArray(json.siswa) ? json.siswa : [])
+  const header = headerSesiPortal()
+    return Promise.all([
+      fetch(`/api/kepsek/keuangan?${params}`, { headers: header, cache: 'no-store' }),
+      fetch(`/api/kepsek/keuangan/syarat-pengambilan-rapor-asas?${params}`, { headers: header, cache: 'no-store' }),
+    ])
+      .then(async ([responKeuangan, responSyarat]) => {
+        const jsonKeuangan = (await responKeuangan.json()) as { pesan?: string; siswa?: SiswaTunggakan[] }
+        const jsonSyarat = (await responSyarat.json()) as { pesan?: string; siswa?: { nis: string; lunas: boolean }[] }
+        if (!responKeuangan.ok) throw new Error(jsonKeuangan.pesan || 'Data tunggakan belum dapat dimuat.')
+        setSiswaTagihan(Array.isArray(jsonKeuangan.siswa) ? jsonKeuangan.siswa : [])
+        if (!responSyarat.ok) {
+          setLunasPengambilanRaporAsas(new Map())
+        } else {
+          const peta = new Map<string, boolean>()
+          for (const baris of jsonSyarat.siswa || []) {
+            const nis = String(baris.nis || '').trim()
+            if (!nis) continue
+            const digit = nis.replace(/\D/g, '')
+            peta.set(digit || nis, Boolean(baris.lunas))
+          }
+          setLunasPengambilanRaporAsas(peta)
+        }
       })
       .catch((error: Error) => {
         setSiswaTagihan([])
+        setLunasPengambilanRaporAsas(new Map())
         setGalatTunggakan(error.message || 'Data tunggakan belum dapat dimuat.')
       })
       .finally(() => setMemuatTunggakan(false))
@@ -230,8 +249,9 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
         pengajuan: data,
         kelas,
         kegiatan,
+        lunasPengambilanRaporAsas,
       }),
-    [siswaTagihan, data, kelas, kegiatan],
+    [siswaTagihan, data, kelas, kegiatan, lunasPengambilanRaporAsas],
   )
 
   const putuskan = async (item: PengajuanKeringanan, status: 'disetujui' | 'ditolak') => {
