@@ -8,6 +8,8 @@ alter table public.tabel_pengajuan_keringanan add column if not exists alasan_be
 alter table public.tabel_pengajuan_keringanan add column if not exists nominal_cicilan_pasca_asas text;
 alter table public.tabel_pengajuan_keringanan add column if not exists nominal_cicilan_angka numeric;
 alter table public.tabel_pengajuan_keringanan add column if not exists rencana_penyelesaian text;
+alter table public.tabel_pengajuan_keringanan add column if not exists catatan_kepsek text;
+alter table public.tabel_pengajuan_keringanan add column if not exists catatan_keputusan text;
 
 do $$
 begin

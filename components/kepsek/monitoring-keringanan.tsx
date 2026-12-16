@@ -1,8 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw, ScrollText } from 'lucide-react'
+import { PhoneCall, RefreshCw, ScrollText } from 'lucide-react'
+import { ModalFollowUpPengajuanKegiatan } from '@/components/kepsek/modal-follow-up-pengajuan-kegiatan'
 import { SuratRekomendasiKeringanan } from '@/components/kepsek/surat-rekomendasi-keringanan'
+import { susunFollowUpPengajuanKegiatan } from '@/lib/kepsek-follow-up-pengajuan-kegiatan'
+import type { SiswaTunggakan } from '@/lib/keuangan-tipe'
+import { headerSesiPortal } from '@/lib/sesi-portal'
 import {
   formatWaktuKeringanan,
   jenisKegiatanCocokFilter,
@@ -129,10 +133,36 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
   const [menyimpan, setMenyimpan] = useState(false)
   const [surat, setSurat] = useState<PengajuanKeringanan | null>(null)
   const [nisRiwayat, setNisRiwayat] = useState<string | null>(null)
+  const [siswaTagihan, setSiswaTagihan] = useState<SiswaTunggakan[]>([])
+  const [galatTunggakan, setGalatTunggakan] = useState('')
+  const [memuatTunggakan, setMemuatTunggakan] = useState(false)
+  const [modalFollowUp, setModalFollowUp] = useState(false)
+
+  const muatTunggakan = () => {
+    if (!unit) {
+      setSiswaTagihan([])
+      return Promise.resolve()
+    }
+    setMemuatTunggakan(true)
+    setGalatTunggakan('')
+    const params = new URLSearchParams({ unit })
+    return fetch(`/api/kepsek/keuangan?${params}`, { headers: headerSesiPortal(), cache: 'no-store' })
+      .then(async (respon) => {
+        const json = (await respon.json()) as { pesan?: string; siswa?: SiswaTunggakan[] }
+        if (!respon.ok) throw new Error(json.pesan || 'Data tunggakan belum dapat dimuat.')
+        setSiswaTagihan(Array.isArray(json.siswa) ? json.siswa : [])
+      })
+      .catch((error: Error) => {
+        setSiswaTagihan([])
+        setGalatTunggakan(error.message || 'Data tunggakan belum dapat dimuat.')
+      })
+      .finally(() => setMemuatTunggakan(false))
+  }
 
   const muat = (diam = false) => {
     if (!unit) {
       setData([])
+      setSiswaTagihan([])
       setMemuat(false)
       return
     }
@@ -145,6 +175,7 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
         setGalat(error.message || 'Daftar pengajuan belum dapat dimuat.')
       })
       .finally(() => setMemuat(false))
+    if (!diam) void muatTunggakan()
   }
 
   useEffect(() => {
@@ -191,6 +222,17 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
       ditolak: hitung('ditolak'),
     }
   }, [menurutKegiatan])
+
+  const followUp = useMemo(
+    () =>
+      susunFollowUpPengajuanKegiatan({
+        siswaMenunggak: siswaTagihan,
+        pengajuan: data,
+        kelas,
+        kegiatan,
+      }),
+    [siswaTagihan, data, kelas, kegiatan],
+  )
 
   const putuskan = async (item: PengajuanKeringanan, status: 'disetujui' | 'ditolak') => {
     setMenyimpan(true)
@@ -271,6 +313,20 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            onClick={() => setModalFollowUp(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold text-amber-950 shadow-sm hover:bg-amber-100"
+          >
+            <PhoneCall className="size-3.5 shrink-0" aria-hidden="true" />
+            Follow-up wali
+            <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+              {followUp.belumMengajukan.length} belum ajukan
+            </span>
+            <span className="rounded-full bg-yellow-300 px-1.5 py-0.5 text-[10px] font-bold text-yellow-950">
+              {followUp.menungguPersetujuan.length} menunggu
+            </span>
+          </button>
           <div className="flex flex-wrap gap-1.5">
           {(
             [
@@ -291,6 +347,11 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
           ))}
           </div>
         </div>
+        <p className="text-[10px] font-medium text-slate-500">
+          Follow-up: siswa menunggak (rekap unit) untuk {followUp.labelKegiatan}
+          {kelas === 'semua' ? '' : ` · kelas ${kelas}`}
+          {galatTunggakan ? ` · ${galatTunggakan}` : ''}
+        </p>
 
         {galat ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{galat}</p> : null}
         {memuat && data.length === 0 ? <p className="text-sm text-slate-500">Memuat pengajuan mengikuti kegiatan sekolah...</p> : null}
@@ -459,6 +520,16 @@ export function MonitoringPengajuanKeringanan({ unit }: { unit: string }) {
         ) : null}
       </section>
       {surat ? <SuratRekomendasiKeringanan pengajuan={surat} onTutup={() => setSurat(null)} /> : null}
+      <ModalFollowUpPengajuanKegiatan
+        buka={modalFollowUp}
+        onTutup={() => setModalFollowUp(false)}
+        unit={unit}
+        labelKegiatan={followUp.labelKegiatan}
+        belumMengajukan={followUp.belumMengajukan}
+        menungguPersetujuan={followUp.menungguPersetujuan}
+        memuatTunggakan={memuatTunggakan}
+        galatTunggakan={galatTunggakan}
+      />
     </>
   )
 }

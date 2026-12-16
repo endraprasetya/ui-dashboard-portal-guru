@@ -325,10 +325,14 @@ export function susunNomorSuratRekomendasi(urut: number, tanggal: Date) {
   return `421.2/${angka}/SRK/SDIP-AM/${bulanRomawi(tanggal)}/${tanggal.getFullYear()}`
 }
 
-function nisSama(kiri: string, kanan: string) {
+export function nisPengajuanSama(kiri: string, kanan: string) {
   const a = angkaNis(kiri)
   const b = angkaNis(kanan)
   return Boolean(a && b && a === b)
+}
+
+function nisSama(kiri: string, kanan: string) {
+  return nisPengajuanSama(kiri, kanan)
 }
 
 export function pengajuanTerbaru(daftar: PengajuanKeringanan[], nis: string) {
