@@ -1,5 +1,11 @@
 import type { SiswaTunggakan } from '@/lib/keuangan-tipe'
 import {
+  registriStatisSiswaPindah,
+  siswaDikecualikanTunggakanOperasionalKepsek,
+  siswaPindahDariKeuangan,
+  type RegistriSiswaPindah,
+} from '@/lib/siswa-pindah-cocok'
+import {
   jenisKegiatanCocokFilter,
   labelJenisKegiatanPengajuan,
   nisPengajuanSama,
@@ -44,10 +50,23 @@ function kunciNis(nis: string) {
   return digit || String(nis || '').trim()
 }
 
-function siswaBerTagihan(daftar: SiswaTunggakan[]) {
+function registriFollowUp(registri?: RegistriSiswaPindah | null) {
+  return registri ?? registriStatisSiswaPindah()
+}
+
+function siswaBerTagihan(daftar: SiswaTunggakan[], registri?: RegistriSiswaPindah | null) {
+  const reg = registriFollowUp(registri)
   return daftar.filter(
-    (s) => s.tunggakan > 0 && s.status === 'Menunggak' && s.aktif !== false && !s.yatim,
+    (s) =>
+      s.tunggakan > 0 &&
+      s.status === 'Menunggak' &&
+      !s.yatim &&
+      !siswaDikecualikanTunggakanOperasionalKepsek(reg, s),
   )
+}
+
+function pengajuanBukanSiswaPindah(p: PengajuanKeringanan, registri: RegistriSiswaPindah) {
+  return !siswaPindahDariKeuangan(registri, { nis: p.nis, nama: p.namaSiswa, kelas: p.kelas })
 }
 
 function indeksPengajuanPerNis(pengajuan: PengajuanKeringanan[]) {
@@ -106,17 +125,21 @@ export function susunFollowUpPengajuanKegiatan(input: {
   kegiatan: string
   /** NIS → sudah memenuhi syarat pengambilan rapor ASAS (dari rekap rincian AMPSS). */
   lunasPengambilanRaporAsas?: ReadonlyMap<string, boolean> | null
+  /** Registri pindah (opsional); fallback ke daftar statis di client. */
+  registriSiswaPindah?: RegistriSiswaPindah | null
 }) {
   const jenis = kegiatanFollowUpEfektif(input.kegiatan)
   const labelKegiatan = labelJenisKegiatanPengajuan(jenis) || jenis
   const pakaiSyaratRapor = followUpMemakaiSyaratPengambilanRaporAsas(jenis)
-  let siswa = siswaBerTagihan(input.siswaMenunggak)
+  const registri = registriFollowUp(input.registriSiswaPindah)
+  const pengajuan = input.pengajuan.filter((p) => pengajuanBukanSiswaPindah(p, registri))
+  let siswa = siswaBerTagihan(input.siswaMenunggak, registri)
   if (input.kelas !== 'semua') {
     const kelas = input.kelas.trim()
     siswa = siswa.filter((s) => s.kelas.trim() === kelas)
   }
 
-  const peta = indeksPengajuanPerNis(input.pengajuan)
+  const peta = indeksPengajuanPerNis(pengajuan)
   const belumMengajukan: BarisFollowUpPengajuanKegiatan[] = []
   const menungguPersetujuan: BarisFollowUpPengajuanKegiatan[] = []
 

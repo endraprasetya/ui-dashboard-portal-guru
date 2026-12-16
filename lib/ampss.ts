@@ -23,7 +23,12 @@ import {
 import type { DetailTunggakan, PosUang, RekapKeuangan, RekapKelas, RincianTagihan, SiswaTunggakan } from './keuangan-tipe'
 import { overlayDaftarTunggakan, overlayDetailTunggakan, overlayRekapKeuangan, terapkanPembayaranKeDetail } from './kasir-tagihan'
 import { muatPembayaranKasTerverifikasi } from './kasir'
-import { muatRegistriSiswaPindah, siswaPindahDariKeuangan } from '@/lib/siswa-pindah'
+import {
+  muatRegistriSiswaPindah,
+  registriStatisSiswaPindah,
+  siswaPindahDariKeuangan,
+  type RegistriSiswaPindah,
+} from '@/lib/siswa-pindah'
 import { BATAS_BULAN_SYARAT_ASAS, evaluasiSyaratAsas, LABEL_BATAS_SYARAT_ASAS, type RekapSyaratAsas } from './syarat-asas'
 import {
   BATAS_BULAN_SPP_PENGAMBILAN_RAPOR,
@@ -352,6 +357,58 @@ function rekapKelas(siswa: SiswaTunggakan[]): RekapKelas[] {
   return [...peta.values()].sort((a, b) => b.piutang - a.piutang || a.kelas.localeCompare(b.kelas, 'id', { numeric: true }))
 }
 
+/** Keluarkan siswa pindah dari rekap tunggakan sebelum ringkasan, tabel, export, dan follow-up. */
+function terapkanPengecualianPindahPadaRekap(rekap: RekapKeuangan, registri: RegistriSiswaPindah): RekapKeuangan {
+  const siswa = rekap.siswa.filter((baris) => !siswaPindahDariKeuangan(registri, baris))
+  if (siswa.length === rekap.siswa.length) return rekap
+  const nisKecuali = new Set(
+    rekap.siswa.filter((baris) => siswaPindahDariKeuangan(registri, baris)).map((baris) => baris.nis),
+  )
+  return hitungUlangRekapSetelahSaringSiswa(rekap, siswa, nisKecuali)
+}
+
+function terapkanPengecualianPindahPadaRekapGabungan(
+  rekap: RekapKeuangan,
+  registriPerUnit: Map<string, RegistriSiswaPindah>,
+): RekapKeuangan {
+  const nisKecuali = new Set<string>()
+  const siswa = rekap.siswa.filter((baris) => {
+    const unit = String(baris.unit || '').trim()
+    const registri = registriPerUnit.get(unit) || registriStatisSiswaPindah()
+    const pindah = siswaPindahDariKeuangan(registri, baris)
+    if (pindah) nisKecuali.add(baris.nis)
+    return !pindah
+  })
+  if (siswa.length === rekap.siswa.length) return rekap
+  return hitungUlangRekapSetelahSaringSiswa(rekap, siswa, nisKecuali)
+}
+
+function hitungUlangRekapSetelahSaringSiswa(rekap: RekapKeuangan, siswa: SiswaTunggakan[], nisKecuali: Set<string>): RekapKeuangan {
+  const siswaAktif = siswa.filter((baris) => baris.aktif)
+  const menunggak = siswa.filter((baris) => baris.status === 'Menunggak')
+  let subsidiYatim = rekap.subsidiYatim
+  if (subsidiYatim) {
+    const baris = subsidiYatim.baris.filter((b) => !nisKecuali.has(b.nis))
+    subsidiYatim = {
+      baris,
+      siswa: baris.length,
+      nominal: baris.reduce((jumlah, b) => jumlah + b.nominal, 0),
+    }
+  }
+  return {
+    ...rekap,
+    siswa,
+    piutang: menunggak.reduce((jumlah, baris) => jumlah + baris.tunggakan, 0),
+    siswaAktif: siswaAktif.length,
+    siswaLunas: siswaAktif.filter((baris) => baris.status === 'Lunas').length,
+    siswaMenunggak: menunggak.length,
+    diLuarRombel: menunggak.filter((baris) => !baris.aktif).length,
+    perKelas: rekapKelas(siswa),
+    rekapan: rekap.rekapan.filter((baris) => !nisKecuali.has(baris.nis)),
+    subsidiYatim,
+  }
+}
+
 function rekapKosong(nama: string, catatan: string): RekapKeuangan {
   return {
     sekolah: nama,
@@ -434,7 +491,9 @@ async function bangun(sekolah: { id: string; nama: string }): Promise<RekapKeuan
 async function muatRekapSekolah(sekolah: { id: string; nama: string }, segar: boolean, unit?: string, sampaiTanggal?: string) {
   const ada = simpanan.get(sekolah.id)
   if (!segar && ada && Date.now() - ada.at < UMUR_CACHE_MS) {
-    return overlayRekapKeuangan(ada.data, ada.rincian, unit, sampaiTanggal)
+    const rekap = await overlayRekapKeuangan(ada.data, ada.rincian, unit, sampaiTanggal)
+    const registriPindah = await muatRegistriSiswaPindah(unit)
+    return terapkanPengecualianPindahPadaRekap(rekap, registriPindah)
   }
   let jalan = tugas.get(sekolah.id)
   if (!jalan) {
@@ -445,7 +504,9 @@ async function muatRekapSekolah(sekolah: { id: string; nama: string }, segar: bo
   }
   const data = await jalan
   const tersimpan = simpanan.get(sekolah.id)
-  return overlayRekapKeuangan(data, tersimpan?.rincian || new Map(), unit, sampaiTanggal)
+  const rekap = await overlayRekapKeuangan(data, tersimpan?.rincian || new Map(), unit, sampaiTanggal)
+  const registriPindah = await muatRegistriSiswaPindah(unit)
+  return terapkanPengecualianPindahPadaRekap(rekap, registriPindah)
 }
 
 export async function muatRekapKeuangan(segar = false, unit?: string, sampaiTanggal?: string): Promise<RekapKeuangan> {
@@ -495,7 +556,7 @@ export async function muatRekapKeuanganSemuaUnit(segar = false, sampaiTanggal?: 
   const siswa = hasil
     .flatMap((item) => item.data.siswa.map((baris) => ({ ...baris, unit: item.unit })))
     .sort((a, b) => b.tunggakan - a.tunggakan || a.nama.localeCompare(b.nama, 'id'))
-  return {
+  const gabung: RekapKeuangan = {
     sekolah: 'Semua unit',
     sekolahId: '',
     tapel: hasil.find((item) => item.data.tapel)?.data.tapel || '',
@@ -526,6 +587,10 @@ export async function muatRekapKeuanganSemuaUnit(segar = false, sampaiTanggal?: 
       ),
     },
   }
+  const registriPerUnit = new Map(
+    await Promise.all(UNIT_GABUNGAN.map(async (unit) => [unit, await muatRegistriSiswaPindah(unit)] as const)),
+  )
+  return terapkanPengecualianPindahPadaRekapGabungan(gabung, registriPerUnit)
 }
 
 /** Rekap kelayakan administrasi ujian ASAS. Tidak mengubah cache tagihan umum. */
@@ -633,6 +698,8 @@ export async function muatDetailTunggakan(nis: string, unit?: string, tanggal?: 
   const rekap = await muatRekapSekolah(sekolah, false, unit)
   const siswa = rekap.siswa.find((baris) => baris.nis === nis || cocokNisKeuangan(nis, baris.nis))
   if (!siswa) return null
+  const registriPindah = await muatRegistriSiswaPindah(unit)
+  if (siswaPindahDariKeuangan(registriPindah, siswa)) return null
   const peta = simpanan.get(sekolah.id)?.rincian || new Map<string, RincianTagihan[]>()
   return overlayDetailTunggakan(susunDetailTunggakan(siswa, false, peta), unit, tanggal)
 }
